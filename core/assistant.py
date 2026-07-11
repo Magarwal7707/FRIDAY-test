@@ -1,0 +1,99 @@
+"""
+core/assistant.py – Top-Level Assistant Facade
+================================================
+Defines the Assistant facade class that coordinates the lifecycle and state transitions.
+
+Team: Core Platform Team
+Phase: 0 (Implementation)
+"""
+
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+from core.state import AssistantState
+from core.lifecycle import ApplicationLifecycle
+from config.logging_config import configure_logging, get_logger
+
+logger = get_logger("assistant")
+
+if TYPE_CHECKING:
+    from core.container import ServiceContainer
+
+
+class Assistant:
+    """
+    Assistant facade class.
+    Handles startup, shutdown, and state management.
+    """
+
+    def __init__(self, container: ServiceContainer) -> None:
+        self._container = container
+        self._lifecycle: ApplicationLifecycle | None = None
+        self._is_initialized = False
+
+    def initialize(self) -> None:
+        """
+        Configure logging, load configuration, initialize EventBus and the ApplicationLifecycle.
+        """
+        if self._is_initialized:
+            logger.warning("Assistant already initialized.")
+            return
+
+        # Load settings
+        settings = self._container.settings
+
+        logger.info("Initializing Assistant...")
+        self._container.state.mode = AssistantState.STARTING
+
+        # Initialize lifecycle manager
+        self._lifecycle = ApplicationLifecycle(self._container)
+
+        self._is_initialized = True
+        logger.info("Assistant initialized.")
+
+    async def start(self) -> None:
+        """
+        Transition status to STARTING, boot lifecycle infrastructure, then transition to IDLE.
+        """
+        if not self._is_initialized:
+            self.initialize()
+
+        logger.info("Starting Assistant...")
+
+        # Run startup lifecycle sequence
+        if self._lifecycle:
+            await self._lifecycle.startup()
+
+        # Set state to IDLE as required in Phase 0
+        self._container.state.mode = AssistantState.IDLE
+        logger.info("Assistant Ready.")
+        logger.info(f"State: {self._container.state.mode.value}")
+
+    async def stop(self) -> None:
+        """
+        Stop the assistant and shut down lifecycle infrastructure.
+        """
+        logger.info("Stopping Assistant...")
+        self._container.state.mode = AssistantState.SHUTTING_DOWN
+
+        if self._lifecycle:
+            await self._lifecycle.shutdown()
+
+        logger.info("Assistant stopped.")
+
+    @property
+    def state(self) -> AssistantState:
+        """Get the current state of the assistant."""
+        return self._container.state.mode
+
+    async def handle_text_input(self, text: str) -> str:
+        """
+        Handle a user's text input. (Not functional in Phase 0).
+        """
+        raise NotImplementedError("Text input handling is not implemented in Phase 0.")
+
+    async def handle_audio_trigger(self) -> None:
+        """
+        Handle a wake word audio trigger. (Not functional in Phase 0).
+        """
+        raise NotImplementedError("Audio trigger handling is not implemented in Phase 0.")
