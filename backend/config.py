@@ -1,3 +1,4 @@
+
 #transcriber
 MODEL_NAME = "base"
 DEVICE = "cpu"
@@ -8,8 +9,13 @@ BEAM_SIZE = 5
 SAMPLE_RATE = 16000
 CHANNELS = 1
 BLOCK_SIZE = 1024
-INPUT_DEVICE = 4 
-OUTPUT_DEVICE = 6
+INPUT_DEVICE = 6 
+OUTPUT_DEVICE = 8
 SILENCE_TIMEOUT = 2
+
 #VAD
 VAD_SAMPLE_RATE = 16000
+
+#TTS
+TTS_MODEL_PATH = "text_to_speech/models/en_US-lessac-medium.onnx"
+TTS_DEVICE = "cpu"

@@ -9,8 +9,8 @@
 #convert text to speech 
 #restart the loop from call speech to text
 
-from speech_to_text.pipeline import SpeechPipeline
-
+from speech_to_text.stt_pipeline import SpeechPipeline
+from text_to_speech.tts_pipeline import play_audio
 pipeline = SpeechPipeline()
 
 try:
@@ -20,6 +20,12 @@ try:
         text = pipeline.listen()
 
         print(f"You said: {text}")
+
+        pipeline.stop()
+
+        play_audio(text)
+
+        pipeline = SpeechPipeline()
 
 except KeyboardInterrupt:
 
