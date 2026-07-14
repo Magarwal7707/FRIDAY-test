@@ -20,3 +20,16 @@ Team: Speech Team
 Phase: 0 (Scaffold) → Phase 1 (Implementation)
 """
 
+from speech.audio_player import AudioPlayer
+from speech.microphone import Microphone
+from speech.recorder import Recorder
+from speech.speech_to_text import SpeechToText
+from speech.text_to_speech import TextToSpeech
+
+__all__: list[str] = [
+    "Microphone",
+    "Recorder",
+    "SpeechToText",
+    "TextToSpeech",
+    "AudioPlayer",
+]
