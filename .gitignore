@@ -1,44 +1,103 @@
-# Virtual environments
-.venv/
-venv/
-env/
+# ============================================================
+# JARVIS / FRIDAY – .gitignore
+# ============================================================
 
-# Python cache
+# ── Secrets / Environment ─────────────────────────────────────
+.env
+*.pem
+*.key
+secrets/
+
+# ── Python ───────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
+*$py.class
+*.so
+*.pyd
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+share/python-wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
 
-# Environment variables
-.env
+# ── Virtual Environments ──────────────────────────────────────
+.venv/
+venv/
+ENV/
+env/
+env.bak/
+venv.bak/
+.python-version
 
-# IDE
+# ── uv ───────────────────────────────────────────────────────
+.uv/
+
+# ── Testing / Coverage ────────────────────────────────────────
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+nosetests.xml
+test-results/
+
+# ── Type Checking ─────────────────────────────────────────────
+.mypy_cache/
+.dmypy.json
+dmypy.json
+.pyright/
+
+# ── Linting ───────────────────────────────────────────────────
+.ruff_cache/
+
+# ── IDEs ──────────────────────────────────────────────────────
 .vscode/
 .idea/
-
-# OS files
+*.swp
+*.swo
+*~
 .DS_Store
 Thumbs.db
 
-# Logs
+# ── Logs ─────────────────────────────────────────────────────
+logs/*.log
+logs/*.jsonl
 *.log
 
-# Python build
-build/
-dist/
-*.egg-info/
+# ── Audio / Models ────────────────────────────────────────────
+assets/models/
+assets/audio/recordings/
+*.wav
+*.mp3
+*.onnx
+*.pt
+*.bin
 
-# Pytest
-.pytest_cache/
+# ── Documentation builds ──────────────────────────────────────
+docs/_build/
+site/
 
-# mypy
-.mypy_cache/
-
-# coverage
-.coverage
-htmlcov/
-
-# Jupyter
+# ── Jupyter ───────────────────────────────────────────────────
 .ipynb_checkpoints/
+*.ipynb
 
-# Model cache (optional)
-models/
-downloads/
+# ── macOS ─────────────────────────────────────────────────────
+.DS_Store
+.AppleDouble
+.LSOverride
+
