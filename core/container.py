@@ -22,8 +22,8 @@ if TYPE_CHECKING:
     from llm.base import BaseLLM
     from planner.planner import Planner
     from skills.manager import SkillManager
-    from speech.speech_to_text import SpeechToText
-    from speech.text_to_speech import TextToSpeech
+    from speech.speech_to_text import Transcriber, Recorder
+    from speech.text_to_speech import Speaker, Player
 
 
 class ServiceContainer:
@@ -105,20 +105,88 @@ class ServiceContainer:
         raise NotImplementedError("LLM module is not implemented in Phase 0.")
 
     @property
-    def stt(self) -> SpeechToText:
-        raise NotImplementedError("STT module is not implemented in Phase 0.")
+    def stt(self) -> Transcriber:
+        """Get the SpeechToText (Transcriber) instance, lazily initialized."""
+        if "stt" not in self._registry:
+            from speech.speech_to_text import Transcriber
+            self._registry["stt"] = Transcriber()
+        return self._registry["stt"]
 
     @property
-    def tts(self) -> TextToSpeech:
-        raise NotImplementedError("TTS module is not implemented in Phase 0.")
+    def tts(self) -> Speaker:
+        """Get the TextToSpeech (Speaker) instance, lazily initialized."""
+        if "tts" not in self._registry:
+            from speech.text_to_speech import Speaker
+            self._registry["tts"] = Speaker()
+        return self._registry["tts"]
+
+    @property
+    def recorder(self) -> Recorder:
+        """Get the Recorder instance, lazily initialized."""
+        if "recorder" not in self._registry:
+            from speech.speech_to_text import Recorder
+            self._registry["recorder"] = Recorder()
+        return self._registry["recorder"]
+
+    @property
+    def audio_player(self) -> Player:
+        """Get the AudioPlayer (Player) instance, lazily initialized."""
+        if "audio_player" not in self._registry:
+            from speech.text_to_speech import Player
+            self._registry["audio_player"] = Player()
+        return self._registry["audio_player"]
+
+    @property
+    def intent_detector(self):
+        """Get the IntentDetector instance, lazily initialized."""
+        if "intent_detector" not in self._registry:
+            from intelligence.intent_detector import IntentDetector
+            self._registry["intent_detector"] = IntentDetector()
+        return self._registry["intent_detector"]
 
     @property
     def planner(self) -> Planner:
-        raise NotImplementedError("Planner module is not implemented in Phase 0.")
+        """Get the Planner instance, lazily initialized."""
+        if "planner" not in self._registry:
+            from intelligence.planner import Planner
+            self._registry["planner"] = Planner()
+        return self._registry["planner"]
+
+    @property
+    def router(self):
+        """Get the TaskRouter instance, lazily initialized."""
+        if "router" not in self._registry:
+            from intelligence.router import TaskRouter
+            self._registry["router"] = TaskRouter()
+        return self._registry["router"]
+        
+    @property
+    def validator(self):
+        """Get the TaskValidator instance, lazily initialized."""
+        if "validator" not in self._registry:
+            from core.validator import TaskValidator
+            self._registry["validator"] = TaskValidator()
+        return self._registry["validator"]
 
     @property
     def skill_manager(self) -> SkillManager:
         raise NotImplementedError("SkillManager module is not implemented in Phase 0.")
+
+    @property
+    def permission_manager(self):
+        """Get the PermissionManager instance, lazily initialized."""
+        if "permission_manager" not in self._registry:
+            from core.permissions import PermissionManager
+            self._registry["permission_manager"] = PermissionManager()
+        return self._registry["permission_manager"]
+
+    @property
+    def executor(self):
+        """Get the Executor instance, lazily initialized."""
+        if "executor" not in self._registry:
+            from intelligence.executor import Executor
+            self._registry["executor"] = Executor(container=self)
+        return self._registry["executor"]
 
     def get(self, key: str) -> Any:
         """

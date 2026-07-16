@@ -22,6 +22,10 @@ class TaskStatus(str, enum.Enum):
     """
 
     PENDING = "pending"
+    VALIDATING = "validating"
+    VALID = "valid"
+    INVALID = "invalid"
+    READY_FOR_EXECUTION = "ready_for_execution"
     RUNNING = "running"
     COMPLETED = "completed"
     FAILED = "failed"

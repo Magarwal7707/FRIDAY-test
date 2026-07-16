@@ -1,3 +1,6 @@
+from pathlib import Path
+
+BASE_DIR = Path(__file__).resolve().parent
 
 #transcriber
 MODEL_NAME = "base"
@@ -9,7 +12,7 @@ BEAM_SIZE = 5
 SAMPLE_RATE = 16000
 CHANNELS = 1
 BLOCK_SIZE = 1024
-INPUT_DEVICE = 5 
+INPUT_DEVICE = None 
 OUTPUT_DEVICE = 7
 SILENCE_TIMEOUT = 2
 
@@ -17,5 +20,5 @@ SILENCE_TIMEOUT = 2
 VAD_SAMPLE_RATE = 16000
 
 #TTS
-TTS_MODEL_PATH = "speech/text_to_speech/models/en_US-lessac-medium.onnx"
+TTS_MODEL_PATH = str(BASE_DIR / "text_to_speech" / "models" / "en_US-lessac-medium.onnx")
 TTS_DEVICE = "cpu"
