@@ -5,7 +5,7 @@ Defines the abstract base class for LLMs.
 Uses the ABC class style.
 
 Team: LLM Team
-Phase: 0 (Scaffold)
+Phase: 0 (Scaffold) → Phase 1 (Implementation)
 """
 
 from __future__ import annotations
@@ -30,7 +30,21 @@ class BaseLLM(ABC):
         """
         Initialise settings.
         """
-        raise NotImplementedError
+        self._model = model
+        self._temperature = temperature
+        self._max_tokens = max_tokens
+
+    @property
+    def model(self) -> str:
+        return self._model
+
+    @property
+    def temperature(self) -> float:
+        return self._temperature
+
+    @property
+    def max_tokens(self) -> int:
+        return self._max_tokens
 
     @abstractmethod
     async def complete(
@@ -40,7 +54,6 @@ class BaseLLM(ABC):
     ) -> LLMResponse:
         """
         Complete a chat sequence.
-        TODO: Implement in concrete LLM provider.
         """
         ...
 
@@ -52,35 +65,23 @@ class BaseLLM(ABC):
     ) -> AsyncIterator[str]:
         """
         Stream chat tokens.
-        TODO: Implement in concrete LLM provider.
         """
         ...
 
     def build_system_message(self, content: str) -> dict[str, str]:
-        """
-        Format a system message dictionary.
-        TODO: Implement system message formatter.
-        """
-        raise NotImplementedError
+        """Format a system message dictionary."""
+        return {"role": "system", "content": content}
 
     def build_user_message(self, content: str) -> dict[str, str]:
-        """
-        Format a user message dictionary.
-        TODO: Implement user message formatter.
-        """
-        raise NotImplementedError
+        """Format a user message dictionary."""
+        return {"role": "user", "content": content}
 
     def build_assistant_message(self, content: str) -> dict[str, str]:
-        """
-        Format an assistant message dictionary.
-        TODO: Implement assistant message formatter.
-        """
-        raise NotImplementedError
+        """Format an assistant message dictionary."""
+        return {"role": "assistant", "content": content}
 
     @property
+    @abstractmethod
     def provider_name(self) -> str:
-        """
-        Get the provider identifier.
-        TODO: Implement provider name getter.
-        """
-        raise NotImplementedError
+        """Get the provider identifier."""
+        ...

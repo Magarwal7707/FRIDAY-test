@@ -18,11 +18,14 @@ Phase: 0 (Scaffold) → Phase 1 (Implementation)
 from llm.base import BaseLLM
 from llm.mock import MockLLM
 from llm.nvidia import NvidiaLLM
-from llm.response import LLMResponse
+from llm.prompts import PromptLibrary
+from llm.response import LLMResponse, LLMUsage
 
 __all__: list[str] = [
     "BaseLLM",
     "MockLLM",
     "NvidiaLLM",
+    "PromptLibrary",
     "LLMResponse",
+    "LLMUsage",
 ]

@@ -68,6 +68,33 @@ class ErrorEvent(BaseEvent):
     context: str
 
 
+@dataclass
+class IntentDetectedEvent(BaseEvent):
+    """Published once the IntentDetector classifies an utterance."""
+    intent: str
+    confidence: float
+    entities: dict
+    raw_utterance: str
+
+
+@dataclass
+class TaskCompletedEvent(BaseEvent):
+    """Published after a single Task finishes (success or failure)."""
+    task_id: str
+    skill_name: str
+    status: str
+    result: object
+    error: str | None
+
+
+@dataclass
+class PlanReadyEvent(BaseEvent):
+    """Published when the Planner has produced a task DAG for a request."""
+    intent: str
+    task_count: int
+    task_ids: list[str]
+
+
 class EventBus:
     """
     Lightweight asynchronous publish-subscribe event bus.

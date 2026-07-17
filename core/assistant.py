@@ -86,11 +86,19 @@ class Assistant:
         """Get the current state of the assistant."""
         return self._container.state.mode
 
-    async def handle_text_input(self, text: str) -> str:
+    async def handle_text_input(self, text: str, history: list[dict[str, str]] | None = None) -> str:
         """
-        Handle a user's text input. (Not functional in Phase 0).
+        Handle a user's text input by routing it through the Orchestrator.
+
+        Args:
+            text: The user's text utterance.
+            history: Optional list of prior turns for context (Phase 5 memory).
+
+        Returns:
+            The assistant's text reply.
         """
-        raise NotImplementedError("Text input handling is not implemented in Phase 0.")
+        orchestrator = self._container.orchestrator
+        return await orchestrator.run(text, history=history or [])
 
     async def handle_audio_trigger(self) -> None:
         """

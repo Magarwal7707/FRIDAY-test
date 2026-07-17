@@ -1,49 +1,131 @@
 """
-llm/prompts.py – Prompt Library
-=================================
-Centralises prompt templates.
-All methods raise NotImplementedError.
+llm/prompts.py – PromptLibrary
+==============================
+Centralised prompt templates for all LLM interactions.
+JARVIS/FRIDAY persona + intent detection + planner prompts.
 
 Team: LLM Team
-Phase: 0 (Scaffold)
+Phase: 0 (Scaffold) → Phase 1 (Implementation)
 """
 
 from __future__ import annotations
 
+from typing import Final
+
 
 class PromptLibrary:
     """
-    Prompt library.
-    All methods raise NotImplementedError.
+    Central prompt registry.
+    All LLM prompts are defined here as class constants + static builders.
     """
 
-    SYSTEM_BASE: str
-    INTENT_DETECTION: str
-    PLANNER: str
+    # ── JARVIS Persona ──────────────────────────────────────────────────────
+    SYSTEM_BASE: Final[str] = (
+        "You are JARVIS, an intelligent AI assistant running locally on the user's machine. "
+        "You are professional, concise, and helpful with a touch of dry wit. "
+        "You have access to desktop automation tools, file system, web search, and system controls. "
+        "Respond naturally in conversation. When users ask you to DO something, you will be routed "
+        "to the appropriate skill automatically – just answer as if you're doing it yourself."
+    )
 
+    INTENT_DETECTION: Final[str] = (
+        "Classify the user's request into ONE intent category.\n\n"
+        "Categories:\n"
+        "  - chat          : General conversation, questions, explanations\n"
+        "  - open_app      : Open/launch an application or website\n"
+        "  - web_search    : Search the web for information\n"
+        "  - system_control: System settings (volume, brightness, wifi, etc.)\n"
+        "  - file_ops      : File operations (create, read, move, delete, search)\n"
+        "  - reminder      : Set/get reminders, timers, alarms\n"
+        "  - calculator    : Math calculations\n"
+        "  - screenshot    : Take a screenshot\n"
+        "  - clipboard     : Clipboard operations (copy, paste, history)\n"
+        "  - weather       : Weather queries\n"
+        "  - news          : News headlines\n"
+        "  - code          : Write/explain/debug code\n"
+        "  - email         : Email operations\n"
+        "  - calendar      : Calendar operations\n\n"
+        "Respond with ONLY a JSON object:\n"
+        '{"intent": "category_name", "confidence": 0.95, "entities": {"key": "value"}}\n\n'
+        "Examples:\n"
+        'User: "What\'s the weather like?"\n'
+        '{"intent": "weather", "confidence": 0.99, "entities": {}}\n\n'
+        'User: "Open YouTube"\n'
+        '{"intent": "open_app", "confidence": 0.98, "entities": {"app": "youtube"}}\n\n'
+        'User: "Calculate 15% of 240"\n'
+        '{"intent": "calculator", "confidence": 0.99, "entities": {"expression": "0.15 * 240"}}\n\n'
+        'User: "Tell me a joke"\n'
+        '{"intent": "chat", "confidence": 0.95, "entities": {}}'
+    )
+
+    PLANNER: Final[str] = (
+        "You are JARVIS's planning module. Break complex user requests into "
+        "a sequence of atomic steps. Each step MUST map to an available skill.\n\n"
+        "Available skills: open_app, web_search, system_control, file_ops, "
+        "reminder, calculator, screenshot, clipboard, weather, news, code, email, calendar.\n\n"
+        "Output a JSON object with a \"tasks\" array. Each task:\n"
+        '{"skill_name": "skill_name", "parameters": {"key": "value"}, '
+        '"dependencies": [0, 1]}\n\n'
+        "``dependencies`` is a list of zero-based integer indices into the "
+        "tasks array referencing tasks that must complete before this one.\n\n"
+        "Example – User: \"Find the latest Python 3.12 release notes and save to a file\"\n"
+        "{\n"
+        '  "tasks": [\n'
+        '    {"skill_name": "web_search", "parameters": {"query": "Python 3.12 release notes"}, "dependencies": []},\n'
+        '    {"skill_name": "file_ops", "parameters": {"action": "write", "path": "~/python312_release.txt", "content": "${{0.output}}"}, "dependencies": [0]}\n'
+        "  ]\n"
+        "}\n\n"
+        "If the request is simple and needs only ONE skill, output a single-task array."
+    )
+
+    # ── Static Builders ─────────────────────────────────────────────────────
     @staticmethod
     def build_conversation_prompt(
-        conversation_history: list[dict[str, str]],
-        user_input: str,
+        history: list[dict[str, str]],
+        user_message: str,
     ) -> list[dict[str, str]]:
-        """
-        Build the conversation prompt sequence.
-        TODO: Implement prompt construction.
-        """
-        raise NotImplementedError
+        """Build messages for general conversation."""
+        messages = [{"role": "system", "content": PromptLibrary.SYSTEM_BASE}]
+        messages.extend(history)
+        messages.append({"role": "user", "content": user_message})
+        return messages
 
     @staticmethod
-    def build_intent_prompt(user_input: str) -> list[dict[str, str]]:
-        """
-        Build the intent classifier prompt sequence.
-        TODO: Implement intent prompt construction.
-        """
-        raise NotImplementedError
+    def build_intent_prompt(user_message: str) -> list[dict[str, str]]:
+        """Build messages for intent classification."""
+        return [
+            {"role": "system", "content": PromptLibrary.INTENT_DETECTION},
+            {"role": "user", "content": user_message},
+        ]
 
     @staticmethod
-    def build_planner_prompt(intent: str, entities: dict[str, object]) -> list[dict[str, str]]:
-        """
-        Build the planner prompt sequence.
-        TODO: Implement planner prompt construction.
-        """
-        raise NotImplementedError
+    def build_planner_prompt(
+        user_message: str,
+        available_skills: list[str],
+    ) -> list[dict[str, str]]:
+        """Build messages for multi-step planning."""
+        skills_list = ", ".join(available_skills)
+        system_prompt = PromptLibrary.PLANNER.replace(
+            "Available skills: open_app, web_search, system_control, file_ops, "
+            "reminder, calculator, screenshot, clipboard, weather, news, code, email, calendar.",
+            f"Available skills: {skills_list}.",
+        )
+        return [
+            {"role": "system", "content": system_prompt},
+            {"role": "user", "content": user_message},
+        ]
+
+    @staticmethod
+    def build_skill_prompt(
+        skill_name: str,
+        user_message: str,
+        context: str | None = None,
+    ) -> list[dict[str, str]]:
+        """Build messages for skill-specific reasoning (e.g., code generation)."""
+        base = PromptLibrary.SYSTEM_BASE
+        if context:
+            base += f"\n\nContext: {context}"
+        return [
+            {"role": "system", "content": base},
+            {"role": "user", "content": user_message},
+        ]

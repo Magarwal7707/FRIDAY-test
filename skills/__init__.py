@@ -1,29 +1,30 @@
 """
 skills/__init__.py – Skills Package
-=====================================
-The ``skills`` package implements the extensible skill system for
-JARVIS / FRIDAY.
-
-A **skill** is a self-contained unit of capability (e.g., open an app,
-search the web, set a timer). Skills are registered at startup and
-dispatched to by the :class:`~planner.router.TaskRouter`.
+====================================
+The ``skills`` package provides the extensible skill system for JARVIS / FRIDAY.
 
 Architecture:
-    - :class:`~skills.base.Skill` defines the abstract contract.
-    - :class:`~skills.registry.SkillRegistry` stores skill instances by name.
-    - :class:`~skills.manager.SkillManager` manages the registry lifecycle
-      and provides the router with a lookup API.
+    - :class:`~skills.base.Skill` is the abstract base for all skills.
+    - :class:`~skills.registry.SkillRegistry` maps skill names to instances.
+    - :class:`~skills.manager.SkillManager` coordinates lifecycle and execution.
+    - :mod:`skills.builtin` ships the Phase 2 foundational skills
+      (:class:`~skills.builtin.chat.ChatSkill` and
+      :class:`~skills.builtin.skill_help.SkillHelpSkill`).
 
 Team: Skills Team
-Phase: 0 (Scaffold) → Phase 1+ (Individual Skills)
+Phase: 0 (Scaffold) → Phase 2 (Implementation)
 """
 
 from skills.base import Skill
-from skills.manager import SkillManager
 from skills.registry import SkillRegistry
+from skills.manager import SkillManager
+from skills.builtin import ChatSkill, SkillHelpSkill, get_builtin_skills
 
 __all__: list[str] = [
     "Skill",
-    "SkillManager",
     "SkillRegistry",
+    "SkillManager",
+    "ChatSkill",
+    "SkillHelpSkill",
+    "get_builtin_skills",
 ]

@@ -79,7 +79,7 @@ packages = [
     "speech",
     "wakeword",
     "llm",
-    "planner",
+    "intelligence",
     "skills",
 ]
 
