@@ -10,26 +10,23 @@ The ``speech`` package handles all audio I/O for JARVIS / FRIDAY, including:
   - Audio file playback
 
 Public surface:
-    - :class:`~speech.microphone.Microphone`
-    - :class:`~speech.recorder.Recorder`
-    - :class:`~speech.speech_to_text.SpeechToText`
-    - :class:`~speech.text_to_speech.TextToSpeech`
-    - :class:`~speech.audio_player.AudioPlayer`
+    - :class:`~speech.speech_to_text.recorder.Recorder`
+    - :class:`~speech.speech_to_text.transcriber.Transcriber`
+    - :class:`~speech.text_to_speech.speaker.Speaker`
+    - :class:`~speech.text_to_speech.player.Player`
 
 Team: Speech Team
 Phase: 0 (Scaffold) → Phase 1 (Implementation)
 """
 
-from speech.audio_player import AudioPlayer
-from speech.microphone import Microphone
-from speech.recorder import Recorder
-from speech.speech_to_text import SpeechToText
-from speech.text_to_speech import TextToSpeech
+from speech.speech_to_text import Transcriber, Recorder, SpeechPipeline
+from speech.text_to_speech import Speaker, Player, play_audio
 
 __all__: list[str] = [
-    "Microphone",
+    "Transcriber",
     "Recorder",
-    "SpeechToText",
-    "TextToSpeech",
-    "AudioPlayer",
+    "SpeechPipeline",
+    "Speaker",
+    "Player",
+    "play_audio",
 ]

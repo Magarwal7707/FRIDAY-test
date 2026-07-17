@@ -7,8 +7,8 @@
 - `assistant` -> core.assistant.Assistant
 - `orchestrator` -> core.orchestrator.Orchestrator
 - `llm` -> llm.base.BaseLLM
-- `stt` -> speech.speech_to_text.SpeechToText
-- `tts` -> speech.text_to_speech.TextToSpeech
+- `stt` -> speech.speech_to_text.Transcriber
+- `tts` -> speech.text_to_speech.Speaker
 - `planner` -> planner.planner.Planner
 - `skill_manager` -> skills.manager.SkillManager
 

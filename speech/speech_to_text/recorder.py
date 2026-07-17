@@ -15,6 +15,7 @@ from speech.speechconfig import (
     SILENCE_TIMEOUT
 )
 from speech.speech_to_text.vad import VAD
+from utils.cli import CLI
 
 class Recorder:
     def __init__(self):
@@ -61,7 +62,7 @@ class Recorder:
             if speech:
                 self.last_speech_time = time.time()
                 if not self.is_recording:
-                    print("Recording started")
+                    CLI.print_listening()
                     self.is_recording = True                    
                     self.speech_buffer = list(self.rolling_buffer) # Save the audio that happened BEFORE detection
                 else:
@@ -70,7 +71,7 @@ class Recorder:
             elif self.is_recording:
                 self.speech_buffer.append(chunk)
                 if time.time() - self.last_speech_time > self.silence_timeout:
-                    print("Recording finished")
+                    CLI.print_processing()
                     audio = np.concatenate(self.speech_buffer)
                     self.speech_buffer.clear()
                     self.rolling_buffer.clear()

@@ -31,10 +31,10 @@ def configure_logging(settings: Settings) -> None:
 
     log_level = "DEBUG" if settings.debug else settings.log_level.upper()
 
-    # 1. Console Logging Handler - Matches Phase 0 expected output style exactly
+    # 1. Console Logging Handler - Suppressed to ERROR to prevent CLI cluttering
     logger.add(
         sys.stderr,
-        level=log_level,
+        level="ERROR",
         format="[{level}] {message}",
         enqueue=False
     )

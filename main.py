@@ -16,6 +16,7 @@ from pathlib import Path
 from config.settings import Settings
 from config.logging_config import configure_logging, get_logger
 from core.container import ServiceContainer
+from utils.cli import CLI
 
 # Setup initial bootstrapped logger
 logger = get_logger("boot")
@@ -43,9 +44,7 @@ async def run(args: argparse.Namespace) -> None:
     Bootstrap the application services and transition assistant to IDLE.
     """
     # 1. Print the startup banner
-    print("======================================")
-    print("JARVIS / FRIDAY\n")
-    sys.stdout.flush()
+    CLI.print_startup()
 
     # Load configuration and configure logging
     settings = Settings.load(env_file=args.config)
@@ -73,10 +72,7 @@ async def run(args: argparse.Namespace) -> None:
     # Allow async log flush
     await asyncio.sleep(0.05)
 
-    # Print state and graceful exit notice (part of startup interface sequence)
-    print(f"\nState: {assistant.state.value}\n")
-    print("Application exits gracefully on Ctrl+C.")
-    sys.stdout.flush()
+    # Sleep forever until KeyboardInterrupt
 
     # Sleep forever until KeyboardInterrupt
     try:
@@ -101,6 +97,7 @@ def main() -> None:
     try:
         loop.run_until_complete(main_task)
     except KeyboardInterrupt:
+        CLI.print_shutdown()
         # Stop main run loop gracefully on Ctrl+C
         main_task.cancel()
         try:
