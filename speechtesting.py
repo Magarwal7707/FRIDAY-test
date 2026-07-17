@@ -11,8 +11,10 @@
 
 from speech.speech_to_text.stt_pipeline import SpeechPipeline
 from speech.text_to_speech.tts_pipeline import play_audio
-pipeline = SpeechPipeline()
+import sounddevice as sd
+print(sd.query_devices())
 
+pipeline = SpeechPipeline()
 try:
 
     while True:
