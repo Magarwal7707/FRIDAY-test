@@ -61,7 +61,7 @@ class ServiceContainer:
 
         skill_manager = self.skill_manager
         self._logger.info(
-            "Loaded %d skill(s): %s",
+            "Loaded {} skill(s): {}",
             len(skill_manager.list_skills()),
             ", ".join(skill_manager.registry.skill_names()) or "<none>",
         )
