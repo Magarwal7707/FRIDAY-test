@@ -254,15 +254,45 @@ class ServiceContainer:
             )
         return self._registry["task_router"]
 
-    # ── Phase 1 stubs (voice pipeline) ─────────────────────────────────────
+    # ── Phase 1: Voice pipeline (NVIDIA NIM) ─────────────────────────────────────
+
+# ── Phase 1: Voice pipeline (Whisper STT + Chatterbox TTS) ─────────────────────
 
     @property
     def stt(self) -> SpeechToText:
-        raise NotImplementedError("STT module is not implemented yet (Phase 1).")
+        """Get the configured SpeechToText instance."""
+        from speech.speech_to_text import SpeechToText
+
+        engine = self._settings.stt_engine
+        if engine == "whisper":
+            return SpeechToText(self._settings)
+        if engine == "nvidia_nim":
+            raise NotImplementedError(
+                "NVIDIA NIM speech (STT) is not available in the free NIM catalog. "
+                "Use stt_engine='whisper' instead."
+            )
+        raise NotImplementedError(
+            f"STT engine '{engine}' not implemented. "
+            "Configure stt_engine='whisper' in settings."
+        )
 
     @property
     def tts(self) -> TextToSpeech:
-        raise NotImplementedError("TTS module is not implemented yet (Phase 1).")
+        """Get the configured TextToSpeech instance."""
+        from speech.text_to_speech import TextToSpeech
+
+        engine = self._settings.tts_engine
+        if engine == "chatterbox":
+            return TextToSpeech(self._settings)
+        if engine == "nvidia_nim":
+            raise NotImplementedError(
+                "NVIDIA NIM speech (TTS) is not available in the free NIM catalog. "
+                "Use tts_engine='chatterbox' instead."
+            )
+        raise NotImplementedError(
+            f"TTS engine '{engine}' not implemented. "
+            "Configure tts_engine='chatterbox' in settings."
+        )
 
     def get(self, key: str) -> Any:
         """

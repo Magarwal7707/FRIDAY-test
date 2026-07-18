@@ -38,6 +38,12 @@ dependencies = [
     "pyttsx3>=2.90",
     "sounddevice>=0.4.6",
     "numpy>=1.26",
+    # STT: Whisper Large v3 via faster-whisper (CTranslate2 backend)
+    "faster-whisper>=1.0",
+    # TTS: Chatterbox Multilingual (needs torch + torchaudio)
+    "chatterbox-tts>=0.1.7",
+    "torch>=2.2",
+    "torchaudio>=2.2",
 
     # ── Wake word ─────────────────────────────────────────────────────────
     "pvporcupine>=3.0",           # Picovoice Porcupine wake-word engine

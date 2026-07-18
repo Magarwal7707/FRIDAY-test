@@ -46,12 +46,39 @@ class Settings(BaseSettings):
 
     # ── Speech Settings ──
     stt_engine: str = Field(default="whisper")
-    tts_engine: str = Field(default="pyttsx3")
+    tts_engine: str = Field(default="chatterbox")
     tts_voice_rate: int = Field(default=175)
     tts_voice_volume: float = Field(default=1.0)
     audio_sample_rate: int = Field(default=16000)
     audio_channels: int = Field(default=1)
     audio_chunk_size: int = Field(default=1024)
+    # ── Whisper (STT) Settings ──
+    whisper_model: str = Field(default="large-v3")
+    whisper_device: str = Field(default="auto")
+    whisper_compute_type: str = Field(default="auto")
+    whisper_language: str = Field(default="auto")
+    # ── Chatterbox (TTS) Settings ──
+    chatterbox_device: str = Field(default="auto")
+    chatterbox_language: str = Field(default="en")
+    chatterbox_voice_ref_path: str = Field(default="")
+    chatterbox_exaggeration: float = Field(default=0.5)
+    chatterbox_cfg_weight: float = Field(default=0.5)
+
+    @field_validator("stt_engine")
+    @classmethod
+    def validate_stt_engine(cls, v: str) -> str:
+        allowed = {"whisper", "nvidia_nim"}
+        if v not in allowed:
+            raise ValueError(f"stt_engine must be one of {allowed}, got '{v}'")
+        return v
+
+    @field_validator("tts_engine")
+    @classmethod
+    def validate_tts_engine(cls, v: str) -> str:
+        allowed = {"chatterbox", "pyttsx3", "nvidia_nim"}
+        if v not in allowed:
+            raise ValueError(f"tts_engine must be one of {allowed}, got '{v}'")
+        return v
 
     # ── Wake Word Settings ──
     wakeword_engine: str = Field(default="porcupine")
