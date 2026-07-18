@@ -254,9 +254,7 @@ class ServiceContainer:
             )
         return self._registry["task_router"]
 
-    # ── Phase 1: Voice pipeline (NVIDIA NIM) ─────────────────────────────────────
-
-# ── Phase 1: Voice pipeline (Whisper STT + Chatterbox TTS) ─────────────────────
+    # ── Phase 1: Voice pipeline (NVIDIA Riva STT + TTS) ─────────────────────────────
 
     @property
     def stt(self) -> SpeechToText:
@@ -264,16 +262,21 @@ class ServiceContainer:
         from speech.speech_to_text import SpeechToText
 
         engine = self._settings.stt_engine
-        if engine == "whisper":
+        if engine == "riva":
             return SpeechToText(self._settings)
+        if engine == "whisper":
+            raise NotImplementedError(
+                "Local Whisper STT is not wired in this build. "
+                "Use stt_engine='riva' (hosted NVIDIA Riva ASR) instead."
+            )
         if engine == "nvidia_nim":
             raise NotImplementedError(
                 "NVIDIA NIM speech (STT) is not available in the free NIM catalog. "
-                "Use stt_engine='whisper' instead."
+                "Use stt_engine='riva' instead."
             )
         raise NotImplementedError(
             f"STT engine '{engine}' not implemented. "
-            "Configure stt_engine='whisper' in settings."
+            "Configure stt_engine='riva' in settings."
         )
 
     @property
@@ -282,16 +285,21 @@ class ServiceContainer:
         from speech.text_to_speech import TextToSpeech
 
         engine = self._settings.tts_engine
-        if engine == "chatterbox":
+        if engine == "riva":
             return TextToSpeech(self._settings)
+        if engine in {"chatterbox", "pyttsx3"}:
+            raise NotImplementedError(
+                f"Local {engine} TTS is not wired in this build. "
+                "Use tts_engine='riva' (hosted NVIDIA Riva TTS / Chatterbox-Multilingual) instead."
+            )
         if engine == "nvidia_nim":
             raise NotImplementedError(
                 "NVIDIA NIM speech (TTS) is not available in the free NIM catalog. "
-                "Use tts_engine='chatterbox' instead."
+                "Use tts_engine='riva' instead."
             )
         raise NotImplementedError(
             f"TTS engine '{engine}' not implemented. "
-            "Configure tts_engine='chatterbox' in settings."
+            "Configure tts_engine='riva' in settings."
         )
 
     def get(self, key: str) -> Any:

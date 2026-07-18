@@ -45,29 +45,36 @@ class Settings(BaseSettings):
     llm_timeout_seconds: int = Field(default=30)
 
     # ── Speech Settings ──
-    stt_engine: str = Field(default="whisper")
-    tts_engine: str = Field(default="chatterbox")
+    stt_engine: str = Field(default="riva")
+    tts_engine: str = Field(default="riva")
     tts_voice_rate: int = Field(default=175)
     tts_voice_volume: float = Field(default=1.0)
     audio_sample_rate: int = Field(default=16000)
     audio_channels: int = Field(default=1)
     audio_chunk_size: int = Field(default=1024)
-    # ── Whisper (STT) Settings ──
-    whisper_model: str = Field(default="large-v3")
-    whisper_device: str = Field(default="auto")
-    whisper_compute_type: str = Field(default="auto")
-    whisper_language: str = Field(default="auto")
-    # ── Chatterbox (TTS) Settings ──
-    chatterbox_device: str = Field(default="auto")
-    chatterbox_language: str = Field(default="en")
-    chatterbox_voice_ref_path: str = Field(default="")
-    chatterbox_exaggeration: float = Field(default=0.5)
-    chatterbox_cfg_weight: float = Field(default=0.5)
+
+    # ── NVIDIA Riva (hosted) Settings ──
+    riva_server: str = Field(default="grpc.nvcf.nvidia.com:443")
+    riva_use_ssl: bool = Field(default=True)
+    riva_api_key: SecretStr = Field(default=SecretStr(""))
+    # NVCF function-ids (TTS and ASR have separate ids on NVIDIA Cloud Functions)
+    riva_tts_function_id: str = Field(default="ddacc747-1269-4fab-bfd9-8f593dead106")
+    riva_asr_function_id: str = Field(default="")
+    # TTS voice + language
+    riva_tts_voice: str = Field(default="Chatterbox-Multilingual.en-US.Male")
+    riva_tts_language_code: str = Field(default="en-US")
+    riva_tts_sample_rate_hz: int = Field(default=22050)
+    riva_tts_exaggeration: float = Field(default=0.5)
+    # Optional zero-shot voice cloning reference clip (3-10s WAV)
+    riva_tts_voice_ref_path: str = Field(default="")
+    # ASR language + model
+    riva_asr_language_code: str = Field(default="en-US")
+    riva_asr_sample_rate_hz: int = Field(default=16000)
 
     @field_validator("stt_engine")
     @classmethod
     def validate_stt_engine(cls, v: str) -> str:
-        allowed = {"whisper", "nvidia_nim"}
+        allowed = {"riva", "whisper", "nvidia_nim"}
         if v not in allowed:
             raise ValueError(f"stt_engine must be one of {allowed}, got '{v}'")
         return v
@@ -75,7 +82,7 @@ class Settings(BaseSettings):
     @field_validator("tts_engine")
     @classmethod
     def validate_tts_engine(cls, v: str) -> str:
-        allowed = {"chatterbox", "pyttsx3", "nvidia_nim"}
+        allowed = {"riva", "chatterbox", "pyttsx3", "nvidia_nim"}
         if v not in allowed:
             raise ValueError(f"tts_engine must be one of {allowed}, got '{v}'")
         return v
