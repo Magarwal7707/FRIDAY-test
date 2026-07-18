@@ -122,7 +122,7 @@ class Orchestrator:
         try:
             intent = await self.intent_detector.detect(user_input)
         except Exception as exc:  # noqa: BLE001 - surface as ErrorEvent, fall back to chat
-            logger.exception("Intent detection failed: %s", exc)
+            logger.exception("Intent detection failed: {}", exc)
             await self._event_bus.publish(ErrorEvent(error=exc, context="intent_detection"))
             self._state.error_count += 1
             return await self._chat_fallback(user_input, history or [])
@@ -136,7 +136,7 @@ class Orchestrator:
             )
         )
         logger.info(
-            "Intent: %s (confidence=%.2f) entities=%s",
+            "Intent: {} (confidence={:.2f}) entities={}",
             intent.intent,
             intent.confidence,
             intent.entities,
@@ -161,10 +161,22 @@ class Orchestrator:
             # Intent recognised but planner produced nothing – fall back to chat.
             return await self._chat_fallback(user_input, history or [])
 
-        await self.task_router.route(tasks)
+        # Only route tasks whose skill is actually registered; if none are
+        # registered (e.g. planner hallucinated a calculator skill), fall back
+        # to chat so the user still gets a meaningful reply.
+        registered = self.skill_manager.registry.skill_names()
+        runnable = [t for t in tasks if t.skill_name in registered]
+        if not runnable:
+            logger.warning(
+                "Plan referenced skills not registered ({}); falling back to chat.",
+                ", ".join(t.skill_name for t in tasks),
+            )
+            return await self._chat_fallback(user_input, history or [])
+
+        await self.task_router.route(runnable)
 
         # Publish per-task outcomes for fine-grained subscribers.
-        for task in tasks:
+        for task in runnable:
             if task.status in (TaskStatus.COMPLETED, TaskStatus.FAILED):
                 await self._event_bus.publish(
                     TaskCompletedEvent(
@@ -176,7 +188,13 @@ class Orchestrator:
                     )
                 )
 
-        summary = _summarise(tasks)
+        # If every planned task failed, fall back to chat so the user gets
+        # a conversational reply rather than a "Failed: ..." summary.
+        if all(t.status == TaskStatus.FAILED for t in runnable):
+            logger.warning("All planned tasks failed; falling back to chat.")
+            return await self._chat_fallback(user_input, history or [])
+
+        summary = _summarise(runnable)
         await self._record_response_and_idle(summary)
         return summary
 
@@ -190,7 +208,7 @@ class Orchestrator:
                 parameters={"message": user_input, "history": history},
             )
         except Exception as exc:  # noqa: BLE001
-            logger.exception("ChatSkill execution failed: %s", exc)
+            logger.exception("ChatSkill execution failed: {}", exc)
             await self._event_bus.publish(ErrorEvent(error=exc, context="chat_skill"))
             self._state.error_count += 1
             reply = "I had trouble responding just then – please try again."

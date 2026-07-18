@@ -102,7 +102,7 @@ class ServiceContainer:
             try:
                 await sm.unload_all()
             except Exception as exc:  # noqa: BLE001 - best-effort teardown
-                self._logger.warning("Error during skill teardown: %s", exc)
+                self._logger.warning("Error during skill teardown: {}", exc)
         self._registry.clear()
         self._logger.info("ServiceContainer shutdown complete.")
 
