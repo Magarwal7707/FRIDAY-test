@@ -146,6 +146,19 @@ class Orchestrator:
         if not intent.is_actionable():
             return await self._chat_fallback(user_input, history or [])
 
+        # If the detected intent names a skill that is not actually registered,
+        # the planner would hallucinate a fallback plan (e.g. route "calculator"
+        # to skill_help).  Detect that up front and chat instead so the user
+        # still gets a meaningful LLM reply.
+        registered = self.skill_manager.registry.skill_names()
+        if intent.intent not in registered:
+            logger.info(
+                "Intent '{}' has no registered skill ({}); falling back to chat.",
+                intent.intent,
+                ", ".join(sorted(registered)) or "<none>",
+            )
+            return await self._chat_fallback(user_input, history or [])
+
         # Plan + route.
         self._set_state(AssistantState.EXECUTING)
         tasks = await self.planner.plan(intent)
