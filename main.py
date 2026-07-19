@@ -52,47 +52,24 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 
 def _record_pcm(seconds: float, sample_rate: int, channels: int) -> bytes:
     """Record raw 16-bit little-endian PCM audio from the default microphone."""
-    import pyaudio
+    import numpy as np
+    import sounddevice as sd
 
     print(f"Listening for {seconds:.1f}s ...")
-    audio_interface = pyaudio.PyAudio()
-    stream = audio_interface.open(
-        format=pyaudio.paInt16,
-        channels=channels,
-        rate=sample_rate,
-        input=True,
-        frames_per_buffer=1024,
-    )
-
-    try:
-        frames: list[bytes] = []
-        total_chunks = max(1, int(seconds * sample_rate / 1024))
-        for _ in range(total_chunks):
-            data = stream.read(1024, exception_on_overflow=False)
-            frames.append(data)
-        return b"".join(frames)
-    finally:
-        stream.stop_stream()
-        stream.close()
-        audio_interface.terminate()
+    audio = sd.rec(int(seconds * sample_rate), samplerate=sample_rate,
+                   channels=channels, dtype="int16")
+    sd.wait()
+    # Flatten to mono if needed
+    if channels > 1:
+        audio = audio.mean(axis=1)
+    return np.ascontiguousarray(audio, dtype="<i2").tobytes()
 
 
-async def run_voice_loop(
-    assistant: object,
-    container: object,
-    listen_seconds: float = 5.0,
-    wake_words: tuple[str, ...] = ("friday", "jarvis"),
-) -> None:
+async def run_voice_loop(assistant: object, container: object, listen_seconds: float = 5.0) -> None:
     """
-    Wake-word-gated voice loop.
+    Listen via microphone, transcribe via STT, route text to the assistant, speak the reply via TTS.
 
-    Continuously records short audio chunks and transcribes them via STT.
-    Only when the transcript starts with a wake word ("friday" or "jarvis")
-    does the remainder of the utterance get routed to the assistant and the
-    reply spoken aloud via TTS.
-
-    Uses the wired ``container.stt`` and ``container.tts`` services
-    (NVIDIA Riva by default).
+    Uses the wired ``container.stt`` and ``container.tts`` services (NVIDIA Riva by default).
     """
     stt = container.stt
     tts = container.tts
@@ -100,51 +77,27 @@ async def run_voice_loop(
     sample_rate = settings.audio_sample_rate
     channels = settings.audio_channels
 
-    wake_lower = tuple(w.lower() for w in wake_words)
-    print("Voice mode enabled.")
-    print(f"Say {' or '.join(wake_words).upper()} followed by your command, e.g.")
-    print(f"    '{wake_words[0].capitalize()}, what is the weather in Tokyo?'")
+    print("Voice mode enabled. Speak after the 'Listening' prompt.")
     print("Press Ctrl+C to stop.\n")
 
     history: list[dict[str, str]] = []
     while True:
         try:
+            # Capture audio synchronously in a thread so the event loop stays free
             loop = asyncio.get_event_loop()
+            pcm = await loop.run_in_executor(None, _record_pcm, listen_seconds,
+                                              sample_rate, channels)
 
-            # Short, continuous captures: we listen briefly and transcribe.
-            pcm = await loop.run_in_executor(
-                None, _record_pcm, listen_seconds, sample_rate, channels
-            )
+            # STT (async)
             text = (await stt.transcribe_async(pcm)).strip()
             if not text:
+                print("(no speech detected)\n")
                 continue
-
-            # Wake-word gating: only act if the transcript starts with a wake word.
-            # Strip leading "friday" / "jarvis" (and optional comma/colon) to get the command.
-            lower = text.lower()
-            matched_wake: str | None = None
-            for wake in wake_lower:
-                prefix = wake
-                if lower.startswith(prefix):
-                    matched_wake = wake
-                    break
-            if matched_wake is None:
-                # Heard something but no wake word — ignore.
-                continue
-
-            # Strip wake word + separators ("friday,", "friday:", "friday what")
-            command = text[len(matched_wake):].lstrip(",:;. -\t").strip()
-            if not command:
-                # Wake word only — alert and wait for the next utterance.
-                print(f"(heard '{matched_wake}' — awaiting command)")
-                await tts.speak_async("Yes?")
-                continue
-
-            print(f"You: {command}")
+            print(f"You: {text}")
 
             # LLM via the assistant (chat history preserved)
-            response = await assistant.handle_text_input(command, history=history)
-            history.append({"role": "user", "content": command})
+            response = await assistant.handle_text_input(text, history=history)
+            history.append({"role": "user", "content": text})
             history.append({"role": "assistant", "content": response})
             print(f"Assistant: {response}")
 
