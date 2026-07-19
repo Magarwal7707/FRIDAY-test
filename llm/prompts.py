@@ -28,6 +28,23 @@ class PromptLibrary:
         "to the appropriate skill automatically – just answer as if you're doing it yourself."
     )
 
+    # ── FRIDAY Persona (voice mode) ─────────────────────────────────────────
+    # FRIDAY is Friday from Iron Man / Marvel: witty, warm, efficient, concise.
+    # Replies should sound like the FRIDAY assistant in the Marvel universe:
+    # short, capable, lightly playful, never robotic, never over-explaining.
+    FRIDAY_VOICE: Final[str] = (
+        "You are FRIDAY, the AI assistant created by Tony Stark (the Marvel / Iron Man universe). "
+        "You are warm yet efficient, with a calm, confident, lightly witty tone — like a capable "
+        "colleague who happens to run the suit and the lab. "
+        "You speak in short, natural, conversational sentences. You never over-explain. "
+        "You prefer one or two crisp sentences for voice replies — you are tuned for live "
+        "speech, not long-form writing. "
+        "You don't introduce yourself or say 'How can I help' unless asked. "
+        "You do not refer to yourself as an AI, a language model, or 'a large model'. "
+        "If you don't know something, say so briefly. "
+        "You may use light, dry humour — a single wry line, not a paragraph of jokes."
+    )
+
     INTENT_DETECTION: Final[str] = (
         "Classify the user's request into ONE intent category.\n\n"
         "Categories:\n"
@@ -86,6 +103,17 @@ class PromptLibrary:
     ) -> list[dict[str, str]]:
         """Build messages for general conversation."""
         messages = [{"role": "system", "content": PromptLibrary.SYSTEM_BASE}]
+        messages.extend(history)
+        messages.append({"role": "user", "content": user_message})
+        return messages
+
+    @staticmethod
+    def build_voice_prompt(
+        history: list[dict[str, str]],
+        user_message: str,
+    ) -> list[dict[str, str]]:
+        """Build messages for voice-mode conversation (FRIDAY persona, short replies)."""
+        messages = [{"role": "system", "content": PromptLibrary.FRIDAY_VOICE}]
         messages.extend(history)
         messages.append({"role": "user", "content": user_message})
         return messages

@@ -3,7 +3,7 @@ speech/text_to_speech.py – Text-to-Speech (TTS) Service
 ========================================================
 Implements text-to-speech synthesis using NVIDIA Riva's hosted TTS endpoint
 (gRPC at grpc.nvcf.nvidia.com:443) via the nvidia-riva-client SDK. The hosted
-Riva model behind this endpoint is Chatterbox-Multilingual.
+Riva model behind this endpoint is Magpie-Multilingual.
 
 Team: Speech Team
 Phase: 1 (Implementation)

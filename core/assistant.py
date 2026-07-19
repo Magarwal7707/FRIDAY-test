@@ -100,6 +100,34 @@ class Assistant:
         orchestrator = self._container.orchestrator
         return await orchestrator.run(text, history=history or [])
 
+    async def handle_voice_input(self, text: str, history: list[dict[str, str]] | None = None) -> str:
+        """
+        Fast-path for voice input: skip intent detection and go straight to chat.
+
+        Voice interactions are conversational, latency-sensitive, and the
+        assistant's only registered skill today is ``chat``; running intent
+        detection (an extra LLM round-trip) just adds seconds to every reply.
+        This path uses the FRIDAY voice persona and short max_tokens for snappy,
+        spoken-style responses.
+
+        Args:
+            text: The user's transcribed utterance.
+            history: Optional prior turns.
+
+        Returns:
+            The assistant's text reply.
+        """
+        from llm.prompts import PromptLibrary
+
+        llm = self._container.llm
+        messages = PromptLibrary.build_voice_prompt(history or [], text)
+        response = await llm.complete(
+            messages=messages,
+            temperature=0.7,
+            max_tokens=180,  # short voice replies
+        )
+        return response.content
+
     async def handle_audio_trigger(self) -> None:
         """
         Handle a wake word audio trigger. (Not functional in Phase 0).
