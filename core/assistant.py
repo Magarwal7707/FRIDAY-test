@@ -16,7 +16,7 @@ from core.lifecycle import ApplicationLifecycle
 from core.event_bus import UserInputEvent, ResponseReadyEvent
 from config.logging_config import configure_logging, get_logger
 from utils.cli import CLI
-
+from speech.text_to_speech.tts_pipeline import play_audio
 logger = get_logger("assistant")
 
 if TYPE_CHECKING:
@@ -211,7 +211,12 @@ class Assistant:
             print("⚡ Executing...\n")
             
             success, result_msg = await executor.execute(task)
-            
+            # Speak the response without blocking the event loop
+            try:
+                await asyncio.to_thread(play_audio, result_msg)
+            except Exception as e:
+                logger.error(f"TTS Error: {e}")
+
             if success:
                 print(f"✅ {result_msg}\n")
             else:
