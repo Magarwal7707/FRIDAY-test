@@ -10,11 +10,13 @@ Phase: 0 (Implementation)
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable, Coroutine
 from dataclasses import dataclass, field
-from datetime import datetime
-from typing import Any, Callable, Coroutine, Type, TypeVar
-from utils.exceptions import EventBusError
+from datetime import UTC, datetime
+from typing import Any, TypeVar
+
 from config.logging_config import get_logger
+from utils.exceptions import EventBusError
 
 logger = get_logger("event_bus")
 
@@ -25,7 +27,7 @@ EventHandler = Callable[[Any], Coroutine[Any, Any, None]]
 @dataclass
 class BaseEvent:
     """Base class for all application events."""
-    timestamp: datetime = field(default_factory=datetime.utcnow, kw_only=True)
+    timestamp: datetime = field(default_factory=lambda: datetime.now(UTC), kw_only=True)
 
 
 
@@ -102,9 +104,9 @@ class EventBus:
     """
 
     def __init__(self) -> None:
-        self._handlers: dict[Type[BaseEvent], list[EventHandler]] = {}
+        self._handlers: dict[type[BaseEvent], list[EventHandler]] = {}
 
-    def subscribe(self, event_type: Type[E], handler: Callable[[E], Coroutine[Any, Any, None]]) -> None:
+    def subscribe(self, event_type: type[E], handler: Callable[[E], Coroutine[Any, Any, None]]) -> None:
         """
         Register a handler for a specific event type.
 
@@ -122,7 +124,7 @@ class EventBus:
             self._handlers[event_type].append(handler)
             logger.debug(f"Subscribed handler '{handler.__name__}' to event '{event_type.__name__}'")
 
-    def unsubscribe(self, event_type: Type[E], handler: Callable[[E], Coroutine[Any, Any, None]]) -> None:
+    def unsubscribe(self, event_type: type[E], handler: Callable[[E], Coroutine[Any, Any, None]]) -> None:
         """
         Remove a registered handler for a specific event type.
 
@@ -165,7 +167,7 @@ class EventBus:
         except Exception as exc:
             logger.exception(f"Error in event handler '{handler.__name__}' for event '{type(event).__name__}': {exc}")
 
-    def handler_count(self, event_type: Type[BaseEvent]) -> int:
+    def handler_count(self, event_type: type[BaseEvent]) -> int:
         """
         Return the number of handlers subscribed to a given event type.
         """

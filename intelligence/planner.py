@@ -21,10 +21,10 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from llm.base import BaseLLM
-from intelligence.parser import ResponseParser
 from intelligence.intent_detector import DetectedIntent
+from intelligence.parser import ResponseParser
 from intelligence.task import Task, TaskStatus
+from llm.base import BaseLLM
 
 
 class Planner:

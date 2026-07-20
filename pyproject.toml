@@ -33,11 +33,10 @@ dependencies = [
     "python-dotenv>=1.0",
 
     # ── Speech / Audio ────────────────────────────────────────────────────
-    "SpeechRecognition>=3.10",
-    "pyaudio>=0.2.14",
-    "pyttsx3>=2.90",
     "sounddevice>=0.4.6",
     "numpy>=1.26",
+    # VAD end-of-speech detection (with graceful energy fallback if unavailable)
+    "webrtcvad>=2.0",
     # Hosted NVIDIA Riva TTS (Chatterbox-Multilingual) + ASR via gRPC
     "nvidia-riva-client>=2.16",
 

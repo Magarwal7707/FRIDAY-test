@@ -11,7 +11,7 @@ Phase: 0 (Scaffold) → Phase 1 (Implementation)
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
-from typing import AsyncIterator
+from collections.abc import AsyncIterator
 
 from llm.response import LLMResponse
 

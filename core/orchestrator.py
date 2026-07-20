@@ -27,7 +27,7 @@ Phase: 0 (Implementation) → Phase 2 (Implementation)
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any
 
 from config.logging_config import get_logger
@@ -39,7 +39,7 @@ from core.event_bus import (
     TaskCompletedEvent,
     UserInputEvent,
 )
-from core.state import AssistantState, AssistantRuntimeState, ConversationTurn
+from core.state import AssistantRuntimeState, AssistantState, ConversationTurn
 from intelligence.task import TaskStatus
 
 logger = get_logger("orchestrator")
@@ -47,7 +47,7 @@ logger = get_logger("orchestrator")
 if TYPE_CHECKING:
     from core.container import ServiceContainer
     from core.event_bus import EventBus
-    from intelligence.intent_detector import DetectedIntent, IntentDetector
+    from intelligence.intent_detector import IntentDetector
     from intelligence.planner import Planner
     from intelligence.router import TaskRouter
     from intelligence.task import Task
@@ -113,7 +113,7 @@ class Orchestrator:
         # Record the user turn + flip state to THINKING.
         self._state.last_user_input = user_input
         self._state.conversation_history.append(
-            ConversationTurn(role="user", content=user_input, timestamp=datetime.now())
+            ConversationTurn(role="user", content=user_input, timestamp=datetime.now(UTC))
         )
         self._set_state(AssistantState.THINKING)
 
@@ -237,7 +237,7 @@ class Orchestrator:
         """Record the assistant turn, store last_response, flip to IDLE, publish event."""
         self._state.last_response = reply
         self._state.conversation_history.append(
-            ConversationTurn(role="assistant", content=reply, timestamp=datetime.now())
+            ConversationTurn(role="assistant", content=reply, timestamp=datetime.now(UTC))
         )
         self._state.mode = AssistantState.IDLE
         await self._event_bus.publish(ResponseReadyEvent(response=reply))

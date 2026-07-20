@@ -24,7 +24,6 @@ from typing import Any
 from intelligence.task import Task, TaskStatus
 from skills.manager import SkillManager
 
-
 # Matches ${{task_id.field}} or ${{task_id}} placeholders in task parameters
 _PLACEHOLDER_RE = re.compile(r"\$\{\{([^}]+)\}\}")
 

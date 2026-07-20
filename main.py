@@ -1,10 +1,27 @@
 """
 main.py – JARVIS / FRIDAY AI Desktop Assistant Bootstrapper
 ===========================================================
-Entry point for the application. Sets up DI container and boots the assistant.
+Entry point for the application. Sets up the DI container and boots
+the assistant in either text or voice mode.
+
+Voice mode pipeline (replaces the old fixed 5-second polling loop):
+
+    Porcupine wake-word (continuous mic listening)
+      -> wake event
+      -> optional audible acknowledgment (TTS "yes?")
+      -> VAD-based utterance recording (stops on 1.5 s of silence)
+      -> NVIDIA Riva ASR transcription
+      -> assistant.handle_voice_input (FRIDAY persona, short replies)
+      -> NVIDIA Riva TTS playback (Chatterbox-Multilingual)
+      -> back to wake-word listening
+
+The microphone is opened exactly once and shared by the wake-word
+detector and the recorder.  Playback stops the wake-word stream
+temporarily so the TTS audio doesn't trigger the detector (avoid
+feedback loops).
 
 Team: Core Platform Team
-Phase: 0 (Implementation)
+Phase: 2 (Implementation)
 """
 
 from __future__ import annotations
@@ -12,20 +29,26 @@ from __future__ import annotations
 import argparse
 import asyncio
 import sys
+from collections.abc import Sequence
 from pathlib import Path
-from typing import Sequence
-from config.settings import Settings
+from typing import TYPE_CHECKING
+
 from config.logging_config import configure_logging, get_logger
+from config.settings import Settings
 from core.container import ServiceContainer
 
-# Setup initial bootstrapped logger
+if TYPE_CHECKING:
+    from core.assistant import Assistant
+    from speech.recorder import Recorder
+    from speech.speech_to_text import SpeechToText
+    from speech.text_to_speech import TextToSpeech
+    from wakeword.detector import WakeWordDetector
+
 logger = get_logger("boot")
 
 
 def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
-    """
-    Parse command-line arguments.
-    """
+    """Parse command-line arguments."""
     parser = argparse.ArgumentParser(
         prog="friday",
         description="JARVIS / FRIDAY – AI Desktop Assistant",
@@ -39,126 +62,147 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--voice",
         action="store_true",
-        help="Enable microphone-based voice input for the assistant",
+        help="Enable microphone voice mode (wake-word triggered)",
     )
     parser.add_argument(
-        "--listen-seconds",
-        type=float,
-        default=5.0,
-        help="Seconds of audio to capture per turn in --voice mode (default: 5.0)",
+        "--no-wake",
+        action="store_true",
+        help="Voice mode without wake-word detection: push-to-talk (press Enter to record). "
+             "Useful when the Porcupine access key is unavailable.",
     )
     return parser.parse_args(list(argv) if argv is not None else None)
 
 
-def _record_pcm(seconds: float, sample_rate: int, channels: int) -> bytes:
-    """Record raw 16-bit little-endian PCM audio from the default microphone."""
-    import numpy as np
-    import sounddevice as sd
+async def _process_one_turn(
+    assistant: Assistant,
+    recorder: Recorder,
+    stt: SpeechToText,
+    tts: TextToSpeech,
+    history: list[dict[str, str]],
+) -> None:
+    """Record one utterance, transcribe, route via FRIDAY voice path, speak the reply."""
+    try:
+        # Pause the wake-word detector while we're recording so the user's
+        # query and the TTS reply don't re-trigger the wake word.
+        pcm = await recorder.record_async()
+        if not pcm:
+            print("(no speech detected)")
+            return
 
-    print(f"Listening for {seconds:.1f}s ...")
-    audio = sd.rec(int(seconds * sample_rate), samplerate=sample_rate,
-                   channels=channels, dtype="int16")
-    sd.wait()
-    # Flatten to mono if needed
-    if channels > 1:
-        audio = audio.mean(axis=1)
-    return np.ascontiguousarray(audio, dtype="<i2").tobytes()
+        text = (await stt.transcribe_async(pcm)).strip()
+        if not text:
+            print("(empty transcription)")
+            return
+        print(f"You: {text}")
+
+        response = await assistant.handle_voice_input(text, history=history)
+        history.append({"role": "user", "content": text})
+        history.append({"role": "assistant", "content": response})
+        print(f"Assistant: {response}")
+
+        await tts.speak_async(response)
+    except Exception as exc:  # noqa: BLE001 - keep the loop alive
+        logger.exception("Turn failed: {}", exc)
+        print(f"(turn error: {exc})")
 
 
-async def run_voice_loop(assistant: object, container: object, listen_seconds: float = 5.0) -> None:
+async def run_voice_loop(assistant: Assistant, container: ServiceContainer) -> None:
+    """Wake-word-triggered voice loop.
+
+    The microphone is shared between the Porcupine wake-word detector and
+    the VAD recorder.  When the wake word fires, we pause the detector,
+    optionally play a short TTS acknowledgment, record one utterance,
+    transcribe it, run it through the assistant's voice fast-path, and
+    speak the reply – then resume listening for the wake word.
     """
-    Listen via microphone, transcribe via STT, route text to the assistant, speak the reply via TTS.
+    stt: SpeechToText = container.stt
+    tts: TextToSpeech = container.tts
+    recorder: Recorder = container.recorder
+    settings: Settings = container.settings
+    detector: WakeWordDetector | None = None
+    if settings.wakeword_engine != "disabled":
+        try:
+            detector = container.wakeword_detector
+            detector.start()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning(
+                "Could not start wake-word detector ({}). Falling back to push-to-"
+                "talk mode: press Enter to record.", exc,
+            )
+            detector = None
+    else:
+        logger.info("Wake-word engine disabled in settings; push-to-talk mode.")
 
-    Uses the wired ``container.stt`` and ``container.tts`` services (NVIDIA Riva by default).
-    """
-    stt = container.stt
-    tts = container.tts
-    settings = container.settings
-    sample_rate = settings.audio_sample_rate
-    channels = settings.audio_channels
-
-    print("Voice mode enabled. Speak after the 'Listening' prompt.")
-    print("Press Ctrl+C to stop.\n")
+    print("=" * 60)
+    if detector is not None:
+        print(f"Voice mode: say '{detector.keyword}' to address the assistant.")
+    else:
+        print("Voice mode: press Enter to record each turn.")
+    print("Press Ctrl+C to stop.")
+    print("=" * 60)
 
     history: list[dict[str, str]] = []
-    while True:
-        try:
-            # Capture audio synchronously in a thread so the event loop stays free
-            loop = asyncio.get_event_loop()
-            pcm = await loop.run_in_executor(None, _record_pcm, listen_seconds,
-                                              sample_rate, channels)
-
-            # STT (async)
-            text = (await stt.transcribe_async(pcm)).strip()
-            if not text:
-                print("(no speech detected)\n")
-                continue
-            print(f"You: {text}")
-
-            # LLM via the assistant (chat history preserved)
-            response = await assistant.handle_text_input(text, history=history)
-            history.append({"role": "user", "content": text})
-            history.append({"role": "assistant", "content": response})
-            print(f"Assistant: {response}")
-
-            # TTS (speak the reply aloud)
-            await tts.speak_async(response)
-        except KeyboardInterrupt:
-            raise
-        except Exception as exc:  # noqa: BLE001 - keep the loop alive
-            print(f"(turn error: {exc})\n")
+    try:
+        while True:
+            if detector is not None:
+                # Acknowledge the wake word with a short audible cue if configured.
+                if settings.wake_ack_text:
+                    try:
+                        await tts.speak_async(settings.wake_ack_text)
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug("wake ack TTS failed: {}", exc)
+                await assistant.handle_audio_trigger()
+                await _process_one_turn(assistant, recorder, stt, tts, history)
+            else:
+                # Push-to-talk fallback when Porcupine isn't available.
+                await asyncio.get_event_loop().run_in_executor(None, input, "")
+                await _process_one_turn(assistant, recorder, stt, tts, history)
+    except KeyboardInterrupt:
+        raise
+    finally:
+        if detector is not None:
+            try:
+                detector.stop()
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("Detector stop error: {}", exc)
 
 
 async def run(args: argparse.Namespace) -> None:
-    """
-    Bootstrap the application services and transition assistant to IDLE.
-    """
-    # 1. Print the startup banner
-    print("======================================")
-    print("JARVIS / FRIDAY\n")
+    """Bootstrap the application services and transition assistant to IDLE."""
+    print("=" * 60)
+    print("JARVIS / FRIDAY")
+    print("=" * 60)
     sys.stdout.flush()
 
-    # Load configuration and configure logging
     settings = Settings.load(env_file=args.config)
     configure_logging(settings)
 
-    # 2. Loading configuration log
     logger.info("Loading configuration…")
-
-    # 3. Initializing logger log
     logger.info("Initializing logger…")
-
-    # 4. Initializing EventBus log
     logger.info("Initializing EventBus…")
     container = ServiceContainer(settings)
     await container.initialise()
 
-    # 5. Creating Assistant log
     logger.info("Creating Assistant…")
     assistant = container.assistant
     assistant.initialize()
-
-    # 6. Start Assistant (transitions to IDLE)
     await assistant.start()
 
-    # Allow async log flush
     await asyncio.sleep(0.05)
-
-    # Print state and graceful exit notice (part of startup interface sequence)
     print(f"\nState: {assistant.state.value}\n")
     print("Application exits gracefully on Ctrl+C.")
     sys.stdout.flush()
 
     try:
         if args.voice:
-            await run_voice_loop(assistant, container, listen_seconds=args.listen_seconds)
+            await run_voice_loop(assistant, container)
         else:
+            # Non-voice mode: keep the loop alive so subscribers & events can fire.
             while True:
                 await asyncio.sleep(3600)
     except KeyboardInterrupt:
         pass
     except asyncio.CancelledError:
-        # Graceful stop on cancellation
         pass
     finally:
         await assistant.stop()
@@ -166,19 +210,16 @@ async def run(args: argparse.Namespace) -> None:
 
 
 def main() -> None:
-    """
-    Synchronous entry point.
-    """
+    """Synchronous entry point."""
     args = parse_args()
     loop = asyncio.new_event_loop()
     asyncio.set_event_loop(loop)
-    
+
     main_task = loop.create_task(run(args))
-    
+
     try:
         loop.run_until_complete(main_task)
     except KeyboardInterrupt:
-        # Stop main run loop gracefully on Ctrl+C
         main_task.cancel()
         try:
             loop.run_until_complete(main_task)

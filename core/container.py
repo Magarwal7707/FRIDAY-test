@@ -17,8 +17,9 @@ Phase: 0 (Implementation) → Phase 2 (Implementation)
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Any
-from core.event_bus import EventBus
+
 from config.logging_config import get_logger
+from core.event_bus import EventBus
 from utils.exceptions import ServiceNotFoundError
 
 if TYPE_CHECKING:
@@ -26,13 +27,16 @@ if TYPE_CHECKING:
     from core.assistant import Assistant
     from core.orchestrator import Orchestrator
     from core.state import AssistantRuntimeState
-    from llm.base import BaseLLM
     from intelligence.intent_detector import IntentDetector
     from intelligence.planner import Planner
     from intelligence.router import TaskRouter
+    from llm.base import BaseLLM
     from skills.manager import SkillManager
+    from speech.microphone import Microphone
+    from speech.recorder import Recorder
     from speech.speech_to_text import SpeechToText
     from speech.text_to_speech import TextToSpeech
+    from wakeword.detector import WakeWordDetector
 
 
 class ServiceContainer:
@@ -74,10 +78,10 @@ class ServiceContainer:
         """Eagerly construct the SkillManager, load built-in skills, and bind deps."""
         if "skill_manager" in self._registry:
             return
-        from skills.manager import SkillManager
         from skills.builtin import get_builtin_skills
         from skills.builtin.chat import ChatSkill
         from skills.builtin.skill_help import SkillHelpSkill
+        from skills.manager import SkillManager
 
         manager = SkillManager()
         await manager.load_all(get_builtin_skills())
@@ -96,6 +100,13 @@ class ServiceContainer:
         Gracefully dispose services and release resources.
         """
         self._logger.info("Shutting down ServiceContainer services...")
+        # Stop the wake-word detector first so the audio thread is released
+        # before we tear down the microphone it depends on.
+        if "wakeword_detector" in self._registry:
+            try:
+                self._registry["wakeword_detector"].stop()
+            except Exception as exc:  # noqa: BLE001 - best-effort teardown
+                self._logger.warning("Error stopping wake-word detector: {}", exc)
         # Unload every skill so on_unload hooks run.
         if "skill_manager" in self._registry:
             sm = self._registry["skill_manager"]
@@ -103,6 +114,18 @@ class ServiceContainer:
                 await sm.unload_all()
             except Exception as exc:  # noqa: BLE001 - best-effort teardown
                 self._logger.warning("Error during skill teardown: {}", exc)
+        # Close shared TTS player resources if constructed.
+        if "tts" in self._registry and hasattr(self._registry["tts"], "close"):
+            try:
+                self._registry["tts"].close()
+            except Exception as exc:  # noqa: BLE001
+                self._logger.debug("TTS close error: {}", exc)
+        # Close the shared microphone if constructed.
+        if "microphone" in self._registry:
+            try:
+                self._registry["microphone"].close()
+            except Exception as exc:  # noqa: BLE001
+                self._logger.debug("Microphone close error: {}", exc)
         self._registry.clear()
         self._logger.info("ServiceContainer shutdown complete.")
 
@@ -161,7 +184,6 @@ class ServiceContainer:
         when no key is configured so dev / test environments work offline.
         """
         if "llm" not in self._registry:
-            from llm.base import BaseLLM  # noqa: F811 - re-import for clarity
             from llm.mock import MockLLM
             from llm.nvidia import NvidiaLLM
 
@@ -202,10 +224,10 @@ class ServiceContainer:
         no-op ``on_load`` hooks, so this is safe.
         """
         if "skill_manager" not in self._registry:
-            from skills.manager import SkillManager
             from skills.builtin import get_builtin_skills
             from skills.builtin.chat import ChatSkill
             from skills.builtin.skill_help import SkillHelpSkill
+            from skills.manager import SkillManager
 
             manager = SkillManager()
             registry = manager.registry
@@ -258,49 +280,95 @@ class ServiceContainer:
 
     @property
     def stt(self) -> SpeechToText:
-        """Get the configured SpeechToText instance."""
-        from speech.speech_to_text import SpeechToText
+        """Get the configured SpeechToText instance.
 
-        engine = self._settings.stt_engine
-        if engine == "riva":
-            return SpeechToText(self._settings)
-        if engine == "whisper":
-            raise NotImplementedError(
-                "Local Whisper STT is not wired in this build. "
-                "Use stt_engine='riva' (hosted NVIDIA Riva ASR) instead."
-            )
-        if engine == "nvidia_nim":
-            raise NotImplementedError(
-                "NVIDIA NIM speech (STT) is not available in the free NIM catalog. "
-                "Use stt_engine='riva' instead."
-            )
-        raise NotImplementedError(
-            f"STT engine '{engine}' not implemented. "
-            "Configure stt_engine='riva' in settings."
-        )
+        Currently only ``stt_engine='riva'`` is supported (NVIDIA Riva
+        hosted ASR).  The container caches the instance so successive
+        property accesses reuse it.
+        """
+        if "stt" not in self._registry:
+            from speech.speech_to_text import SpeechToText
+
+            engine = self._settings.stt_engine
+            if engine != "riva":
+                raise NotImplementedError(
+                    f"STT engine '{engine}' not implemented. "
+                    "Configure stt_engine='riva' in settings."
+                )
+            self._registry["stt"] = SpeechToText(self._settings)
+        return self._registry["stt"]
 
     @property
     def tts(self) -> TextToSpeech:
-        """Get the configured TextToSpeech instance."""
-        from speech.text_to_speech import TextToSpeech
+        """Get the configured TextToSpeech instance.
 
-        engine = self._settings.tts_engine
-        if engine == "riva":
-            return TextToSpeech(self._settings)
-        if engine in {"chatterbox", "pyttsx3"}:
-            raise NotImplementedError(
-                f"Local {engine} TTS is not wired in this build. "
-                "Use tts_engine='riva' (hosted NVIDIA Riva TTS / Chatterbox-Multilingual) instead."
+        NVIDIA Riva hosts the **Chatterbox-Multilingual** model; we accept
+        both ``tts_engine='riva'`` and ``tts_engine='chatterbox'`` and route
+        them through the same Riva-backed implementation.  Other engine
+        names raise ``NotImplementedError`` with a helpful message.
+        """
+        if "tts" not in self._registry:
+            from speech.text_to_speech import TextToSpeech
+
+            engine = self._settings.tts_engine
+            if engine in {"riva", "chatterbox"}:
+                self._registry["tts"] = TextToSpeech(self._settings)
+            elif engine == "pyttsx3":
+                raise NotImplementedError(
+                    "Local pyttsx3 TTS is not wired in this build. "
+                    "Use tts_engine='riva' (hosted NVIDIA Riva, runs Chatterbox-Multilingual)."
+                )
+            elif engine == "nvidia_nim":
+                raise NotImplementedError(
+                    "NVIDIA NIM does not expose a TTS endpoint in the free catalog. "
+                    "Use tts_engine='riva' instead."
+                )
+            else:
+                raise NotImplementedError(
+                    f"TTS engine '{engine}' not implemented. "
+                    "Configure tts_engine='riva' or 'chatterbox' in settings."
+                )
+        return self._registry["tts"]
+
+    @property
+    def microphone(self) -> Microphone:
+        """Get the shared :class:`Microphone` instance (lazily constructed)."""
+        if "microphone" not in self._registry:
+            from speech.microphone import Microphone
+
+            self._registry["microphone"] = Microphone(self._settings)
+        return self._registry["microphone"]
+
+    @property
+    def recorder(self) -> Recorder:
+        """Get an utterance :class:`Recorder` (VAD-based, one-shot per utterance).
+
+        Constructed lazily and bound to :attr:`microphone`.
+        """
+        if "recorder" not in self._registry:
+            from speech.recorder import Recorder
+
+            self._registry["recorder"] = Recorder(self.microphone, self._settings)
+        return self._registry["recorder"]
+
+    @property
+    def wakeword_detector(self) -> WakeWordDetector:
+        """Get the :class:`WakeWordDetector` (Picovoice Porcupine by default).
+
+        Constructed lazily and bound to :attr:`microphone`.  Raises a
+        :class:`utils.exceptions.WakeWordError` immediately if the
+        required Porcupine access key is missing — start the voice loop
+        only when the detector is properly configured.
+        """
+        if "wakeword_detector" not in self._registry:
+            from wakeword.detector import WakeWordDetector
+
+            self._registry["wakeword_detector"] = WakeWordDetector(
+                settings=self._settings,
+                event_bus=self.event_bus,
+                microphone=self.microphone,
             )
-        if engine == "nvidia_nim":
-            raise NotImplementedError(
-                "NVIDIA NIM speech (TTS) is not available in the free NIM catalog. "
-                "Use tts_engine='riva' instead."
-            )
-        raise NotImplementedError(
-            f"TTS engine '{engine}' not implemented. "
-            "Configure tts_engine='riva' in settings."
-        )
+        return self._registry["wakeword_detector"]
 
     def get(self, key: str) -> Any:
         """

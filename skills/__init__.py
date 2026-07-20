@@ -16,9 +16,9 @@ Phase: 0 (Scaffold) → Phase 2 (Implementation)
 """
 
 from skills.base import Skill
-from skills.registry import SkillRegistry
-from skills.manager import SkillManager
 from skills.builtin import ChatSkill, SkillHelpSkill, get_builtin_skills
+from skills.manager import SkillManager
+from skills.registry import SkillRegistry
 
 __all__: list[str] = [
     "Skill",

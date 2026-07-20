@@ -10,9 +10,10 @@ Phase: 0 (Implementation)
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
-from core.state import AssistantState
+
+from config.logging_config import get_logger
 from core.lifecycle import ApplicationLifecycle
-from config.logging_config import configure_logging, get_logger
+from core.state import AssistantState
 
 logger = get_logger("assistant")
 
@@ -129,7 +130,14 @@ class Assistant:
         return response.content
 
     async def handle_audio_trigger(self) -> None:
+        """Handle a wake-word audio trigger.
+
+        Called by the voice loop immediately after the wake-word detector
+        fires.  Flips the assistant into ``LISTENING`` so UI/event
+        subscribers can reflect state, then the voice loop takes over the
+        actual STT / chat / TTS round-trip.
         """
-        Handle a wake word audio trigger. (Not functional in Phase 0).
-        """
-        raise NotImplementedError("Audio trigger handling is not implemented in Phase 0.")
+        from core.state import AssistantState
+
+        self._container.state.mode = AssistantState.LISTENING
+        logger.info("Wake word triggered – entering LISTENING state.")

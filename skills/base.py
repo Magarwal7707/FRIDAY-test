@@ -38,7 +38,7 @@ class Skill(ABC):
         if not getattr(self, "description", ""):
             raise ValueError(f"{type(self).__name__} must define a 'description' attribute")
         if not getattr(self, "version", ""):
-            setattr(self, "version", "0.1.0")
+            self.version = "0.1.0"
         if not hasattr(self, "enabled"):
             self.enabled = True
 

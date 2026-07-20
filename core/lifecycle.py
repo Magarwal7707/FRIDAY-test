@@ -12,8 +12,9 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any
-from core.state import AssistantState
+
 from config.logging_config import get_logger
+from core.state import AssistantState
 
 logger = get_logger("lifecycle")
 
