@@ -25,6 +25,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import platform
 import threading
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
@@ -41,15 +42,26 @@ logger = get_logger("wakeword")
 
 
 # Map our canonical keyword token (settings normalises to lowercase,
-# spaces->underscores) to Porcupine's built-in English keyword strings.
+# spaces->underscores) to Porcupine's built-in English keyword names.
 #
-# Porcupine's free built-in English keyword list does include "friday",
-# "jarvis", and "hey friday", so no custom .ppn files are required.
+# WARNING: pvporcupine 4.x removed the ``keywords=`` kwarg; we must now pass
+# explicit ``.ppn`` paths via ``keyword_paths``.  The free Picovoice built-in
+# keyword library only ships 16 keywords; from the canonical FRIDAY/JARVIS
+# set only "jarvis" is available out-of-the-box.  "friday" and "hey friday"
+# require a custom trained ``.ppn`` (see ``WAKEWORD_PPN_PATH`` setting).
 porcupine_keyword_map: dict[str, str] = {
-    "friday": "friday",
     "jarvis": "jarvis",
-    "hey_friday": "hey friday",
 }
+
+
+def _platform_subdir() -> str:
+    """Return the pvporcupine ``keyword_files`` platform subdirectory for the current OS."""
+    system = platform.system().lower()
+    if system == "windows":
+        return "windows"
+    if system == "darwin":
+        return "mac"
+    return system  # "linux" / others
 
 
 class WakeWordDetector:
