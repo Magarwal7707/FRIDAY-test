@@ -33,23 +33,19 @@ def _wav_to_float_array(wav_bytes: bytes) -> tuple[np.ndarray, int]:
         n_frames = wf.getnframes()
         raw = wf.readframes(n_frames)
         if sample_width == 2:
-            dtype = np.int16
+            audio: np.ndarray = (np.frombuffer(raw, dtype=np.int16).astype(np.float32)
+                                 / np.iinfo(np.int16).max)
         elif sample_width == 4:
-            dtype = np.int32
+            audio = (np.frombuffer(raw, dtype=np.int32).astype(np.float32)
+                     / np.iinfo(np.int32).max)
         elif sample_width == 1:
-            dtype = np.uint8
+            # uint8 → 0..255 → [-1, 1)
+            audio = (np.frombuffer(raw, dtype=np.uint8).astype(np.float32) - 128.0) / 128.0
         else:
             raise SpeechError(f"Unsupported sample width: {sample_width}")
-        audio = np.frombuffer(raw, dtype=dtype)
         if channels > 1:
             # Convert multi-channel to mono by averaging
             audio = audio.reshape(-1, channels).mean(axis=1)
-        # Normalize to float32 [-1, 1]
-        if np.issubdtype(dtype, np.integer):
-            audio = audio.astype(np.float32) / np.iinfo(dtype).max
-        else:
-            # uint8 → 0..255 → [-1, 1)
-            audio = (audio.astype(np.float32) - 128.0) / 128.0
         return audio, framerate
 
 

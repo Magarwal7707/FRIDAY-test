@@ -15,7 +15,7 @@ from datetime import UTC, datetime
 from typing import Any
 
 
-class AssistantState(str, enum.Enum):
+class AssistantState(enum.StrEnum):
     """
     Enum representing the operating state of the assistant.
     """

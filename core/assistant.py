@@ -40,9 +40,6 @@ class Assistant:
             logger.warning("Assistant already initialized.")
             return
 
-        # Load settings
-        settings = self._container.settings
-
         logger.info("Initializing Assistant...")
         self._container.state.mode = AssistantState.STARTING
 

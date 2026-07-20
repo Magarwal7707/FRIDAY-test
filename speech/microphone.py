@@ -20,6 +20,7 @@ Phase: 2 (Implementation)
 
 from __future__ import annotations
 
+import contextlib
 import queue
 import threading
 from collections.abc import Iterator
@@ -103,18 +104,14 @@ class Microphone:
     def close(self) -> None:
         """Tear the input stream down and flush any queued frames."""
         if self._stream is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._stream.stop()
                 self._stream.close()
-            except Exception:  # noqa: BLE001 - best-effort teardown
-                pass
             self._stream = None
         # Drain the queue
-        while not self._queue.empty():
-            try:
+        with contextlib.suppress(queue.Empty):
+            while not self._queue.empty():
                 self._queue.get_nowait()
-            except queue.Empty:
-                break
         self._is_open = False
 
     # ── Internal callback used by sounddevice ─────────────────────────────

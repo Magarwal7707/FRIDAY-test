@@ -73,20 +73,20 @@ class Recorder:
         vad = self._load_vad()
         if vad is not None:
             try:
-                return bool(vad.is_speech(frame, self._sample_rate))
-            except Exception:
-                vad = None  # corrupt state — fall back below
-        if vad is None:
-            # Energy fallback: simple RMS threshold.  16-bit PCM: max value ~32767.
-            # Threshold ~= 350 RMS (quiet room noise sits well below this).
-            count = len(frame) // 2
-            if count == 0:
-                return False
-            samples = struct.unpack(f"<{count}h", frame[: count * 2])
-            sq_sum = sum(s * s for s in samples)
-            rms = (sq_sum / count) ** 0.5
-            return rms > 350
-        return False
+                is_speech = bool(vad.is_speech(frame, self._sample_rate))  # type: ignore[attr-defined]
+            except Exception:  # noqa: BLE001 - corrupt frame path; fall through to energy VAD
+                is_speech = False
+            if is_speech:
+                return True
+        # Energy fallback: simple RMS threshold.  16-bit PCM: max value ~32767.
+        # Threshold ~= 350 RMS (quiet room noise sits well below this).
+        count = len(frame) // 2
+        if count == 0:
+            return False
+        samples = struct.unpack(f"<{count}h", frame[: count * 2])
+        sq_sum = sum(s * s for s in samples)
+        rms = (sq_sum / count) ** 0.5
+        return bool(rms > 350)
 
     # ── Recording loop ───────────────────────────────────────────────────
     def record(self) -> bytes:
@@ -106,35 +106,32 @@ class Recorder:
         speech_started = False
         silence_count = 0
 
-        try:
-            self._mic.open()
-            iter_frames = self._mic.iter_frames()
-            while True:
-                elapsed = time.perf_counter() - start
-                if elapsed >= self._max_seconds:
-                    break
-                try:
-                    chunk = next(iter_frames)
-                except StopIteration:
-                    break
-                buffer.extend(chunk)
+        self._mic.open()
+        iter_frames = self._mic.iter_frames()
+        while True:
+            elapsed = time.perf_counter() - start
+            if elapsed >= self._max_seconds:
+                break
+            try:
+                chunk = next(iter_frames)
+            except StopIteration:
+                break
+            buffer.extend(chunk)
 
-                # Slice buffer into 30 ms VAD frames.
-                while len(buffer) >= self._vad_frame_bytes:
-                    frame = bytes(buffer[: self._vad_frame_bytes])
-                    del buffer[: self._vad_frame_bytes]
-                    is_speech = self._is_speech(frame)
-                    pcm_out.extend(frame)
+            # Slice buffer into 30 ms VAD frames.
+            while len(buffer) >= self._vad_frame_bytes:
+                frame = bytes(buffer[: self._vad_frame_bytes])
+                del buffer[: self._vad_frame_bytes]
+                is_speech = self._is_speech(frame)
+                pcm_out.extend(frame)
 
-                    if is_speech:
-                        speech_started = True
-                        silence_count = 0
-                    elif speech_started:
-                        silence_count += 1
-                        if silence_count >= silence_frames_required:
-                            return self._finalise(pcm_out, min_frames_required)
-        finally:
-            pass
+                if is_speech:
+                    speech_started = True
+                    silence_count = 0
+                elif speech_started:
+                    silence_count += 1
+                    if silence_count >= silence_frames_required:
+                        return self._finalise(pcm_out, min_frames_required)
 
         return self._finalise(pcm_out, min_frames_required)
 

@@ -24,8 +24,9 @@ Phase: 2 (Implementation)
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import threading
-from collections.abc import Iterator
+from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
 
 from config.logging_config import get_logger
@@ -139,15 +140,11 @@ class WakeWordDetector:
         self._listening = False
 
         if self._porcupine is not None:
-            try:
+            with contextlib.suppress(Exception):
                 self._porcupine.delete()  # type: ignore[attr-defined]
-            except Exception:
-                pass
             self._porcupine = None
-        try:
+        with contextlib.suppress(Exception):
             self._mic.close()
-        except Exception:
-            pass
         logger.info("Wake word detector stopped.")
 
     # ── Async API ────────────────────────────────────────────────────────
@@ -167,7 +164,7 @@ class WakeWordDetector:
             _ = ev
             return
 
-    async def trigger_events(self) -> Iterator[None]:
+    async def trigger_events(self) -> AsyncIterator[None]:
         """Async generator yielding ``None`` once per wake-word hit.
 
         Internally polls the threading.Event on the asyncio loop so the
@@ -180,7 +177,6 @@ class WakeWordDetector:
             if triggered:
                 self._trigger_event.clear()
                 yield None
-                continue
 
     @property
     def is_listening(self) -> bool:
@@ -227,7 +223,7 @@ class WakeWordDetector:
                     pcm = next(iter_frames)
                 except StopIteration:
                     break
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - mic/stream errors are non-fatal
                     logger.warning("Microphone read error in wake-word loop: {}", exc)
                     break
                 if not pcm:
@@ -239,13 +235,13 @@ class WakeWordDetector:
                         continue
                     pcm = pcm[:needed]
                 try:
-                    keyword_index = self._porcupine.process(pcm)  # type: ignore[attr-defined]
-                except Exception as exc:
+                    keyword_index = self._porcupine.process(pcm)  # type: ignore[union-attr]
+                except Exception as exc:  # noqa: BLE001 - per-frame Porcupine errors shouldn't kill the thread
                     logger.warning("Porcupine.process error: {}", exc)
                     continue
                 if keyword_index >= 0:
                     logger.info(
-                        "Wake word detected: '{}' (Porcupine index={}):",
+                        "Wake word detected: '{}' (Porcupine index={})",
                         self._keyword,
                         keyword_index,
                     )

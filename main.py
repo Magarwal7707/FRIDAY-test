@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import contextlib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
@@ -221,10 +222,8 @@ def main() -> None:
         loop.run_until_complete(main_task)
     except KeyboardInterrupt:
         main_task.cancel()
-        try:
+        with contextlib.suppress(asyncio.CancelledError):
             loop.run_until_complete(main_task)
-        except asyncio.CancelledError:
-            pass
     finally:
         loop.close()
 

@@ -113,7 +113,7 @@ class SpeechToText:
         import riva.client.proto.riva_audio_pb2 as riva_audio_pb2
         from riva.client import RecognitionConfig
 
-        config = RecognitionConfig(
+        return RecognitionConfig(
             encoding=riva_audio_pb2.AudioEncoding.LINEAR_PCM,
             sample_rate_hertz=sample_rate,
             language_code=self._language_code,
@@ -121,7 +121,6 @@ class SpeechToText:
             max_alternatives=1,
             profanity_filter=False,
         )
-        return config
 
     @property
     def engine_name(self) -> str:

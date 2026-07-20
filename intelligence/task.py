@@ -16,7 +16,7 @@ from datetime import datetime
 from typing import Any
 
 
-class TaskStatus(str, enum.Enum):
+class TaskStatus(enum.StrEnum):
     """
     State of task execution.
     """
