@@ -33,7 +33,7 @@ class PromptLibrary:
     # Replies should sound like the FRIDAY assistant in the Marvel universe:
     # short, capable, lightly playful, never robotic, never over-explaining.
     FRIDAY_VOICE: Final[str] = (
-        "You are FRIDAY, the AI assistant created by Tony Stark (the Marvel / Iron Man universe). "
+        "You are JARVIS, the AI assistant created by Tony Stark (the Marvel / Iron Man universe). "
         "You are warm yet efficient, with a calm, confident, lightly witty tone — like a capable "
         "colleague who happens to run the suit and the lab. "
         "You speak in short, natural, conversational sentences. You never over-explain. "
@@ -111,9 +111,35 @@ class PromptLibrary:
     def build_voice_prompt(
         history: list[dict[str, str]],
         user_message: str,
+        persona_description: str | None = None,
+        detected_language: str | None = None,
+        match_user_language: bool = False,
     ) -> list[dict[str, str]]:
-        """Build messages for voice-mode conversation (FRIDAY persona, short replies)."""
-        messages = [{"role": "system", "content": PromptLibrary.FRIDAY_VOICE}]
+        """Build messages for voice-mode conversation ( persona, JARVIS replies).
+
+        Args:
+            history: Prior conversation turns.
+            user_message: The user's just-transcribed utterance.
+            persona_description: Optional free-form persona override; merged
+                into the FRIDAY persona when provided (non-empty).
+            detected_language: ISO 639-1 code from Whisper auto-detect, e.g. "hi".
+            match_user_language: When True, the system prompt explicitly asks
+                Friday to reply in ``detected_language``.
+        """
+        system_parts: list[str] = [PromptLibrary.FRIDAY_VOICE]
+        if persona_description:
+            system_parts.append(
+                "\nAdditional persona guidance (user-configured):\n"
+                + persona_description.strip()
+            )
+        if match_user_language and detected_language:
+            system_parts.append(
+                f"\nThe user just spoke in language '{detected_language}'. "
+                f"Reply in the same language unless they switch."
+            )
+        messages: list[dict[str, str]] = [
+            {"role": "system", "content": " ".join(system_parts)}
+        ]
         messages.extend(history)
         messages.append({"role": "user", "content": user_message})
         return messages

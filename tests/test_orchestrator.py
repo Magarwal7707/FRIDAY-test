@@ -1,5 +1,5 @@
-"""
-tests/test_orchestrator.py – Orchestrator Pipeline Tests
+﻿"""
+tests/test_orchestrator.py â€“ Orchestrator Pipeline Tests
 =========================================================
 End-to-end coverage for the Phase 2 orchestrator using MockLLM, Mock skill
 manager, and an in-memory EventBus.
@@ -51,16 +51,15 @@ def make_settings() -> Settings:
         llm_max_tokens=256,
         llm_timeout_seconds=30,
         stt_engine="whisper",
-        tts_engine="pyttsx3",
+        tts_engine="kokoro",
         tts_voice_rate=175,
         tts_voice_volume=1.0,
         audio_sample_rate=16000,
         audio_channels=1,
         audio_chunk_size=1024,
-        wakeword_engine="porcupine",
-        wakeword_keyword="friday",
-        picovoice_access_key=SecretStr(""),
-        wakeword_sensitivity=0.5,
+        wakeword_engine="openwakeword",
+        wakeword_keyword="hey_jarvis",
+        wakeword_threshold=0.5,
         intent_confidence_threshold=0.5,
         max_plan_steps=5,
         secret_key=SecretStr("dev_secret_key"),
@@ -119,11 +118,11 @@ async def _make_orchestrator(llm: MockLLM, available_skills: list[str] | None = 
     return orchestrator, state, container
 
 
-# ── Tests ───────────────────────────────────────────────────────────────
+# â”€â”€ Tests â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 async def test_chat_pipeline_round_trip() -> None:
-    # First LLM call: intent detection → chat intent.
+    # First LLM call: intent detection â†’ chat intent.
     # Second LLM call: ChatSkill reply.
     llm = MockLLM(default_response="Hello there, human.")
     llm.set_response(json.dumps({
@@ -165,7 +164,7 @@ async def test_empty_input_returns_can_you_say_that() -> None:
 
 
 async def test_intent_detection_failure_falls_back_to_chat() -> None:
-    # First LLM call returns garbage (intent JSON parse fails → chat fallback).
+    # First LLM call returns garbage (intent JSON parse fails â†’ chat fallback).
     # Second LLM call is the actual chat reply.
     llm = MockLLM(default_response="Sorry, my recognition was fuzzy.")
     llm.set_response("not json")
@@ -173,7 +172,7 @@ async def test_intent_detection_failure_falls_back_to_chat() -> None:
 
     reply = await orchestrator.run("hello world")
 
-    # Garbage JSON → fallback chat → second LLM response is the chat reply.
+    # Garbage JSON â†’ fallback chat â†’ second LLM response is the chat reply.
     assert reply == "Sorry, my recognition was fuzzy."
     assert state.mode == AssistantState.IDLE
 

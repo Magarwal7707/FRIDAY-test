@@ -1,0 +1,11 @@
+﻿{
+  "trust $schema": "https://opencode.ai/config.json",
+  "model": "nvidia/minimax/MiniMax-M3",
+  "provider": {
+    "nvidia": {
+      "options": {
+        "apiKey": "Bearer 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"
+      }
+    }
+  }
+}

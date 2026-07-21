@@ -4,15 +4,17 @@ main.py – JARVIS / FRIDAY AI Desktop Assistant Bootstrapper
 Entry point for the application. Sets up the DI container and boots
 the assistant in either text or voice mode.
 
-Voice mode pipeline (replaces the old fixed 5-second polling loop):
+Voice mode pipeline:
 
-    Porcupine wake-word (continuous mic listening)
+    openWakeWord wake-word (continuous mic listening)
       -> wake event
       -> optional audible acknowledgment (TTS "yes?")
       -> VAD-based utterance recording (stops on 1.5 s of silence)
-      -> NVIDIA Riva ASR transcription
-      -> assistant.handle_voice_input (FRIDAY persona, short replies)
-      -> NVIDIA Riva TTS playback (Chatterbox-Multilingual)
+      -> Whisper STT (local, free, auto-language detect)
+      -> assistant.handle_voice_input (FRIDAY persona, short replies,
+        responds in the user's detected language)
+      -> Kokoro TTS (local, free, multilingual, voice auto-picked from
+        detected language)
       -> back to wake-word listening
 
 The microphone is opened exactly once and shared by the wake-word
@@ -21,7 +23,7 @@ temporarily so the TTS audio doesn't trigger the detector (avoid
 feedback loops).
 
 Team: Core Platform Team
-Phase: 2 (Implementation)
+Phase: 3 (Implementation)
 """
 
 from __future__ import annotations
@@ -32,7 +34,7 @@ import contextlib
 import sys
 from collections.abc import Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from config.logging_config import configure_logging, get_logger
 from config.settings import Settings
@@ -41,9 +43,6 @@ from core.container import ServiceContainer
 if TYPE_CHECKING:
     from core.assistant import Assistant
     from speech.recorder import Recorder
-    from speech.speech_to_text import SpeechToText
-    from speech.text_to_speech import TextToSpeech
-    from wakeword.detector import WakeWordDetector
 
 logger = get_logger("boot")
 
@@ -68,8 +67,8 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
     parser.add_argument(
         "--no-wake",
         action="store_true",
-        help="Voice mode without wake-word detection: push-to-talk (press Enter to record). "
-             "Useful when the Porcupine access key is unavailable.",
+        help="Voice mode without wake-word detection: push-to-talk "
+             "(press Enter to record).",
     )
     return parser.parse_args(list(argv) if argv is not None else None)
 
@@ -77,8 +76,9 @@ def parse_args(argv: Sequence[str] | None = None) -> argparse.Namespace:
 async def _process_one_turn(
     assistant: Assistant,
     recorder: Recorder,
-    stt: SpeechToText,
-    tts: TextToSpeech,
+    stt: Any,
+    tts: Any,
+    settings: Settings,
     history: list[dict[str, str]],
 ) -> None:
     """Record one utterance, transcribe, route via FRIDAY voice path, speak the reply."""
@@ -94,9 +94,26 @@ async def _process_one_turn(
         if not text:
             print("(empty transcription)")
             return
-        print(f"You: {text}")
 
-        response = await assistant.handle_voice_input(text, history=history)
+        # Whisper auto-detected the spoken language; expose it for TTS / LLM.
+        detected_lang = getattr(stt, "detected_language", None) or settings.whisper_fallback_language
+        print(f"You [{detected_lang}]: {text}")
+
+        # Ask the TTS engine to pick a voice matching the user's language.
+        # KokoroTTS exposes set_voice_for_language(); Riva's TextToSpeech doesn't
+        # — wrap the call defensively so either engine works.
+        if hasattr(tts, "set_voice_for_language"):
+            try:
+                tts.set_voice_for_language(detected_lang)
+            except Exception as exc:  # noqa: BLE001
+                logger.debug("TTS voice selection for lang=%s failed: %s", detected_lang, exc)
+
+        response = await assistant.handle_voice_input(
+            text,
+            history=history,
+            detected_language=detected_lang,
+            match_user_language=settings.persona_match_user_language,
+        )
         history.append({"role": "user", "content": text})
         history.append({"role": "assistant", "content": response})
         print(f"Assistant: {response}")
@@ -110,17 +127,18 @@ async def _process_one_turn(
 async def run_voice_loop(assistant: Assistant, container: ServiceContainer) -> None:
     """Wake-word-triggered voice loop.
 
-    The microphone is shared between the Porcupine wake-word detector and
+    The microphone is shared between the openWakeWord wake-word detector and
     the VAD recorder.  When the wake word fires, we pause the detector,
     optionally play a short TTS acknowledgment, record one utterance,
-    transcribe it, run it through the assistant's voice fast-path, and
-    speak the reply – then resume listening for the wake word.
+    transcribe it (Whisper, with auto-language detect), run it through the
+    assistant's voice fast-path (which picks a matching TTS voice), and
+    speak the reply — then resume listening for the wake word.
     """
-    stt: SpeechToText = container.stt
-    tts: TextToSpeech = container.tts
+    stt = container.stt
+    tts = container.tts
     recorder: Recorder = container.recorder
     settings: Settings = container.settings
-    detector: WakeWordDetector | None = None
+    detector: Any | None = None
     if settings.wakeword_engine != "disabled":
         try:
             detector = container.wakeword_detector
@@ -146,18 +164,16 @@ async def run_voice_loop(assistant: Assistant, container: ServiceContainer) -> N
     try:
         while True:
             if detector is not None:
-                # Acknowledge the wake word with a short audible cue if configured.
                 if settings.wake_ack_text:
                     try:
                         await tts.speak_async(settings.wake_ack_text)
                     except Exception as exc:  # noqa: BLE001
                         logger.debug("wake ack TTS failed: {}", exc)
                 await assistant.handle_audio_trigger()
-                await _process_one_turn(assistant, recorder, stt, tts, history)
+                await _process_one_turn(assistant, recorder, stt, tts, settings, history)
             else:
-                # Push-to-talk fallback when Porcupine isn't available.
                 await asyncio.get_event_loop().run_in_executor(None, input, "")
-                await _process_one_turn(assistant, recorder, stt, tts, history)
+                await _process_one_turn(assistant, recorder, stt, tts, settings, history)
     except KeyboardInterrupt:
         raise
     finally:

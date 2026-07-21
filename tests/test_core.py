@@ -1,5 +1,5 @@
-"""
-tests/test_core.py – Core Module Tests for Phase 0
+﻿"""
+tests/test_core.py â€“ Core Module Tests for Phase 0
 ===================================================
 Contains unit tests for Settings, EventBus, AssistantState, and ServiceContainer.
 
@@ -21,7 +21,7 @@ from config.settings import Settings
 from utils.exceptions import EventBusError, ServiceNotFoundError, ValidationError
 
 
-# ── Settings Tests ──
+# â”€â”€ Settings Tests â”€â”€
 
 class TestSettings:
     """Tests for the Settings configuration module."""
@@ -41,16 +41,15 @@ class TestSettings:
             llm_max_tokens=1024,
             llm_timeout_seconds=30,
             stt_engine="whisper",
-            tts_engine="pyttsx3",
+            tts_engine="kokoro",
             tts_voice_rate=175,
             tts_voice_volume=1.0,
             audio_sample_rate=16000,
             audio_channels=1,
             audio_chunk_size=1024,
-            wakeword_engine="porcupine",
-            wakeword_keyword="friday",
-            picovoice_access_key=SecretStr(""),
-            wakeword_sensitivity=0.5,
+            wakeword_engine="openwakeword",
+            wakeword_keyword="hey_jarvis",
+            wakeword_threshold=0.5,
             intent_confidence_threshold=0.75,
             max_plan_steps=10,
             secret_key=SecretStr("dev_secret_key")
@@ -76,7 +75,7 @@ class TestSettings:
                 llm_max_tokens=1024,
                 llm_timeout_seconds=30,
                 stt_engine="whisper",
-                tts_engine="pyttsx3",
+                tts_engine="kokoro",
                 tts_voice_rate=175,
                 tts_voice_volume=1.0,
                 audio_sample_rate=16000,
@@ -92,7 +91,7 @@ class TestSettings:
             )
 
 
-# ── EventBus Tests ──
+# â”€â”€ EventBus Tests â”€â”€
 
 @pytest.mark.asyncio
 class TestEventBus:
@@ -177,7 +176,7 @@ class TestEventBus:
         assert handler_ok_called is True
 
 
-# ── AssistantState Tests ──
+# â”€â”€ AssistantState Tests â”€â”€
 
 class TestAssistantState:
     """Tests for AssistantState enums and runtime state containers."""
@@ -197,7 +196,7 @@ class TestAssistantState:
         assert state.mode == AssistantState.IDLE
 
 
-# ── ServiceContainer Tests ──
+# â”€â”€ ServiceContainer Tests â”€â”€
 
 class TestServiceContainer:
     """Tests for the dependency injection ServiceContainer."""
@@ -217,16 +216,15 @@ class TestServiceContainer:
             llm_max_tokens=1024,
             llm_timeout_seconds=30,
             stt_engine="whisper",
-            tts_engine="pyttsx3",
+            tts_engine="kokoro",
             tts_voice_rate=175,
             tts_voice_volume=1.0,
             audio_sample_rate=16000,
             audio_channels=1,
             audio_chunk_size=1024,
-            wakeword_engine="porcupine",
-            wakeword_keyword="friday",
-            picovoice_access_key=SecretStr(""),
-            wakeword_sensitivity=0.5,
+            wakeword_engine="openwakeword",
+            wakeword_keyword="hey_jarvis",
+            wakeword_threshold=0.5,
             intent_confidence_threshold=0.75,
             max_plan_steps=10,
             secret_key=SecretStr("dev_secret_key")
@@ -263,16 +261,15 @@ class TestServiceContainer:
             llm_max_tokens=1024,
             llm_timeout_seconds=30,
             stt_engine="whisper",
-            tts_engine="pyttsx3",
+            tts_engine="kokoro",
             tts_voice_rate=175,
             tts_voice_volume=1.0,
             audio_sample_rate=16000,
             audio_channels=1,
             audio_chunk_size=1024,
-            wakeword_engine="porcupine",
-            wakeword_keyword="friday",
-            picovoice_access_key=SecretStr(""),
-            wakeword_sensitivity=0.5,
+            wakeword_engine="openwakeword",
+            wakeword_keyword="hey_jarvis",
+            wakeword_threshold=0.5,
             intent_confidence_threshold=0.75,
             max_plan_steps=10,
             secret_key=SecretStr("dev_secret_key")
@@ -301,16 +298,15 @@ class TestServiceContainer:
             llm_max_tokens=1024,
             llm_timeout_seconds=30,
             stt_engine="whisper",
-            tts_engine="pyttsx3",
+            tts_engine="kokoro",
             tts_voice_rate=175,
             tts_voice_volume=1.0,
             audio_sample_rate=16000,
             audio_channels=1,
             audio_chunk_size=1024,
-            wakeword_engine="porcupine",
-            wakeword_keyword="friday",
-            picovoice_access_key=SecretStr(""),
-            wakeword_sensitivity=0.5,
+            wakeword_engine="openwakeword",
+            wakeword_keyword="hey_jarvis",
+            wakeword_threshold=0.5,
             intent_confidence_threshold=0.75,
             max_plan_steps=10,
             secret_key=SecretStr("dev_secret_key")

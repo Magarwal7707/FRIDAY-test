@@ -66,7 +66,23 @@ class ChatSkill(Skill):
         message: str = parameters["message"]
         history: list[dict[str, str]] = list(parameters.get("history", []))
 
-        messages = PromptLibrary.build_conversation_prompt(history, message)
+        # Optional voice-mode persona / language hooks.  Absent in the text
+        # mode orchestrator path; present in the voice loop.
+        persona = parameters.get("persona_description")
+        detected_lang = parameters.get("detected_language")
+        match_lang = bool(parameters.get("match_user_language", False))
+
+        if persona or detected_lang:
+            messages = PromptLibrary.build_voice_prompt(
+                history=history,
+                user_message=message,
+                persona_description=persona,
+                detected_language=detected_lang,
+                match_user_language=match_lang,
+            )
+        else:
+            messages = PromptLibrary.build_conversation_prompt(history, message)
+
         response = await self._llm.complete(
             messages=messages,
             temperature=self._llm.temperature,

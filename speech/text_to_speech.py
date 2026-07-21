@@ -1,10 +1,23 @@
 """
 speech/text_to_speech.py – Text-to-Speech (TTS) Service
-=======================================================
+======================================================
 NVIDIA Riva hosted TTS via the nvidia-riva-client SDK.  The hosted
-model behind this endpoint is **Chatterbox-Multilingual** – the voice
-identifier exposed in the SDK is ``Chatterbox-Multilingual.<lang>.<gender>``
-(e.g. ``Chatterbox-Multilingual.en-US.Male`` is the default).
+model behind this endpoint is **Magpie-Multilingual** (a true
+multilingual model that supports ~10 languages including en-US,
+en-GB, es-US, fr-FR, de-DE, zh-CN, vi-VN, it-IT, hi-IN, ja-JP, with
+multiple voice identities and emotional variants per language).
+
+The voice id format is ``Magpie-Multilingual.<LANG>.<NAME>[.<EMOTION>]``
+where ``<LANG>`` MUST be in upper-case (e.g. ``EN-US``, not ``en-US`` —
+the Riva server rejects lower-case subvoices with
+``"subvoice requested not found"``).  Example valid voice ids:
+
+    Magpie-Multilingual.EN-US.Jason          (male, US English, neutral)
+    Magpie-Multilingual.EN-US.Aria.Happy     (female, US English, happy)
+    Magpie-Multilingual.FR-FR.Pascal.Calm    (male, French, calm)
+
+The full list of valid subvoices can be obtained by querying the Riva
+``GetRivaSynthesisConfig`` endpoint (see ``scripts/riva_probe_config.py``).
 
 The class is OSS both ways:
 
@@ -67,13 +80,34 @@ class TextToSpeech:
         self._service: Any = None  # riva.client.SpeechSynthesisService, lazily built
         self._api_key = settings.riva_api_key.get_secret_value()
         self._tts_function_id = settings.riva_tts_function_id
-        self._voice = settings.riva_tts_voice
-        self._language_code = settings.riva_tts_language_code
+        self._voice = self._normalise_voice_id(settings.riva_tts_voice)
+        self._language_code = settings.riva_tts_language_code.lower()
         self._sample_rate = settings.riva_tts_sample_rate_hz
         self._exaggeration = settings.riva_tts_exaggeration
         self._voice_ref_path = settings.riva_tts_voice_ref_path or None
         self._voice_volume = settings.tts_voice_volume
         self._voice_rate = settings.tts_voice_rate
+
+    @staticmethod
+    def _normalise_voice_id(voice: str) -> str:
+        """Upper-case the language segment of a Magpie-Multilingual voice id.
+
+        Riva rejects lower-case sub-voice language codes with the cryptic
+        ``"subvoice requested not found"`` error.  We defensively upper-case
+        the segment right after the model name so a misconfigured ``.env``
+        keeps working.  Example::
+
+            Magpie-Multilingual.en-US.Jason        -> Magpie-Multilingual.EN-US.Jason
+            Magpie-Multilingual.en-US.Aria.Happy   -> Magpie-Multilingual.EN-US.Aria.Happy
+            Magpie-Multilingual.EN-US.Jason        -> unchanged
+        """
+        if not voice:
+            return voice
+        parts = voice.split(".")
+        # Expected layout: ["Magpie-Multilingual", "<LANG>", "<NAME>", optional "<EMOTION>"]
+        if len(parts) >= 2:
+            parts[1] = parts[1].upper()
+        return ".".join(parts)
 
     # ── Riva service ──────────────────────────────────────────────────────
     def _load_service(self) -> Any:
@@ -134,6 +168,17 @@ class TextToSpeech:
         try:
             resp = service.synthesize(**kwargs)
         except Exception as exc:
+            msg = str(exc)
+            # Re-raise with a human-actionable hint when the server reports
+            # an invalid subvoice — the usual cause is a lower-case language
+            # tag in the configured voice id.
+            if "subvoice requested not found" in msg:
+                raise TTSError(
+                    f"Riva TTS rejected voice '{self._voice}' "
+                    f"(language={self._language_code}). The language segment "
+                    f"of the voice id must be UPPER-CASE (e.g. EN-US not en-US). "
+                    f"Original error: {exc}"
+                ) from exc
             raise TTSError(f"Riva TTS synthesize failed: {exc}") from exc
 
         pcm = bytes(resp.audio)
@@ -186,7 +231,7 @@ class TextToSpeech:
     @property
     def engine_name(self) -> str:
         """Get a human-readable name of the TTS engine configuration."""
-        return f"chatterbox_multilingual voice={self._voice} lang={self._language_code}"
+        return f"riva_magpie_multilingual voice={self._voice} lang={self._language_code}"
 
     @property
     def voice(self) -> str:

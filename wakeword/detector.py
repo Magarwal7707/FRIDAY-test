@@ -1,31 +1,35 @@
 """
-wakeword/detector.py – Wake Word Detector (Picovoice Porcupine)
-================================================================
-Real implementation of the wake-word detector backed by Picovoice
-Porcupine.  Supported keywords (normalised in :mod:`config.settings`):
+wakeword/detector.py – Wake Word Detector (openWakeWord)
+=========================================================
+Real implementation of the wake-word detector backed by openWakeWord
+(https://github.comdscripka/openWakeWord).  Runs fully offline using
+ONNX models; no API key required.
 
-* ``friday``       – Porcupine's built-in English "Friday"      (built-in)
-* ``jarvis``       – Porcupine's built-in English "Jarvis"      (built-in)
-* ``hey_friday``   – Porcupine's built-in English "Hey Friday"  (built-in)
+Built-in models (auto-downloaded on first run):
+    - ``alexa``
+    - ``hey_mycroft``
+    - ``hey_jarvis``          ← default for JARVIS / FRIDAY
+    - ``hey_rhasspy``
+    - ``timer``
+    - ``weather``
 
-The detector continuously consumes 32 ms int16 mono frames from a
-:class:`~speech.microphone.Microphone` and emits a single
-``asyncio.Event`` ("trigger event") for every wake-word hit.  The voice
-loop awaits :meth:`wait_for_trigger` (or iterates :meth:`trigger_events`).
+Custom models: drop a ``.onnx`` file trained via openWakeWord's training
+pipeline (or any compatible ONNX wake-word model) and point
+``WAKEWORD_MODEL_PATH`` at it.  The detector will load it by file path
+and emit triggers using ``WAKEWORD_THRESHOLD``.
 
-The detector is intentionally simple to keep the audio thread cheap:
-No state machine, no debounce timers — those live in the voice loop so
-the detector stays a pure "produce events" component.
+The detector continuously consumes 1280-sample int16 mono frames from a
+:class:`~speech.microphone.Microphone` (openWakeWord's required frame
+size at 16 kHz = 80 ms) and emits a single ``asyncio.Event`` per trigger.
 
 Team: Speech Team
-Phase: 2 (Implementation)
+Phase: 2 (Implementation, openWakeWord backend)
 """
 
 from __future__ import annotations
 
 import asyncio
 import contextlib
-import platform
 import threading
 from collections.abc import AsyncIterator
 from typing import TYPE_CHECKING
@@ -41,31 +45,24 @@ if TYPE_CHECKING:
 logger = get_logger("wakeword")
 
 
-# Map our canonical keyword token (settings normalises to lowercase,
-# spaces->underscores) to Porcupine's built-in English keyword names.
-#
-# WARNING: pvporcupine 4.x removed the ``keywords=`` kwarg; we must now pass
-# explicit ``.ppn`` paths via ``keyword_paths``.  The free Picovoice built-in
-# keyword library only ships 16 keywords; from the canonical FRIDAY/JARVIS
-# set only "jarvis" is available out-of-the-box.  "friday" and "hey friday"
-# require a custom trained ``.ppn`` (see ``WAKEWORD_PPN_PATH`` setting).
-porcupine_keyword_map: dict[str, str] = {
-    "jarvis": "jarvis",
-}
+# Built-in openWakeWord model names that ship with the package.
+# Anything else requires a custom .onnx file via WAKEWORD_MODEL_PATH.
+BUILTIN_MODELS: frozenset[str] = frozenset({
+    "alexa",
+    "hey_mycroft",
+    "hey_jarvis",
+    "hey_rhasspy",
+    "timer",
+    "weather",
+})
 
-
-def _platform_subdir() -> str:
-    """Return the pvporcupine ``keyword_files`` platform subdirectory for the current OS."""
-    system = platform.system().lower()
-    if system == "windows":
-        return "windows"
-    if system == "darwin":
-        return "mac"
-    return system  # "linux" / others
+# openWakeWord's per-call frame size: 1280 int16 samples @ 16 kHz = 80 ms.
+_FRAME_SAMPLES = 1280
+_FRAME_BYTES = _FRAME_SAMPLES * 2  # int16 → 2 bytes
 
 
 class WakeWordDetector:
-    """Listens for a wake word from a microphone using Picovoice Porcupine."""
+    """Listens for a wake word from a microphone using openWakeWord."""
 
     def __init__(
         self,
@@ -73,37 +70,44 @@ class WakeWordDetector:
         event_bus: EventBus,
         microphone: Microphone,
     ) -> None:
-        """Configure the detector.  The Porcupine engine is constructed lazily.
+        """Configure the detector.  The openWakeWord engine is built lazily.
 
         Args:
-            settings: Application settings (used for keyword + sensitivity + access key).
-            event_bus: Shared event bus (currently unused; reserved for future events).
+            settings: Application settings.  Uses ``wakeword_keyword`` for
+                built-in names, ``wakeword_model_path`` for a custom .onnx,
+                ``wakeword_threshold`` (0..1) for the trigger threshold, and
+                ``wakeword_debounce_time`` to suppress duplicate triggers.
+            event_bus: Shared event bus (currently unused; reserved for events).
             microphone: An openable :class:`Microphone` instance.
         """
         self._settings = settings
         self._event_bus = event_bus
         self._mic = microphone
 
-        keyword = settings.wakeword_keyword  # already normalised by Settings validator
-        if keyword not in porcupine_keyword_map:
-            raise WakeWordError(
-                f"Unsupported wake-word keyword '{keyword}'. "
-                f"Supported: {sorted(porcupine_keyword_map)}"
-            )
-        self._keyword = keyword
-        self._porcupine_keyword = porcupine_keyword_map[keyword]
+        # Resolve the model identifier / path.
+        keyword = (settings.wakeword_keyword or "").strip().lower()
+        custom_path = (settings.wakeword_model_path or "").strip() or None
 
-        access_key = settings.picovoice_access_key.get_secret_value()
-        if not access_key:
+        if custom_path:
+            self._keyword = custom_path  # the path is the user-facing label too
+            self._model_arg = custom_path
+            self._is_builtin = False
+        elif keyword in BUILTIN_MODELS:
+            self._keyword = keyword
+            self._model_arg = keyword
+            self._is_builtin = True
+        else:
             raise WakeWordError(
-                "PICOVOICE_ACCESS_KEY is not set. Create a free access key at "
-                "https://console.picovoice.ai and add it to your .env."
+                f"wakeword_keyword='{keyword}' is not a built-in openWakeWord "
+                f"model.  Allowed: {sorted(BUILTIN_MODELS)}.  Or set "
+                f"WAKEWORD_MODEL_PATH=<path/to/custom.onnx>."
             )
-        self._access_key = access_key
-        self._sensitivity = settings.wakeword_sensitivity
 
-        self._porcupine: object | None = None  # pvporcupine.Porcupine, lazily built
-        self._frame_length: int = 512  # Porcupine's per-call frame size @ 16 kHz
+        self._threshold = max(0.0, min(1.0, settings.wakeword_threshold))
+        self._debounce_seconds = max(0.0, settings.wakeword_debounce_time)
+
+        self._model: object | None = None  # openwakeword.Model, lazily built
+        self._prediction_key: str = ""
 
         # Cross-thread trigger signalling.  The audio thread sets the event;
         # the asyncio loop clears it.
@@ -123,25 +127,27 @@ class WakeWordDetector:
             return
         self._stop_flag.clear()
         self._trigger_event.clear()
-        self._build_porcupine()  # raises if missing access key / dep
+        self._build_model()  # raises WakeWordError on failure
         try:
             self._mic.open()
         except Exception as exc:
             raise WakeWordError(f"Could not open microphone for wake-word: {exc}") from exc
 
         self._thread = threading.Thread(
-            target=self._run, name="porcupine-wakeword", daemon=True
+            target=self._run, name="openwakeword-wakeword", daemon=True
         )
         self._listening = True
         self._thread.start()
         logger.info(
-            "Wake word detector started (keyword='{}', sensitivity={:.2f}).",
+            "Wake word detector started (model='{}', threshold={:.2f}, "
+            "debounce={:.2f}s) using openWakeWord.",
             self._keyword,
-            self._sensitivity,
+            self._threshold,
+            self._debounce_seconds,
         )
 
     def stop(self) -> None:
-        """Stop the background listening thread and release Porcupine resources."""
+        """Stop the background listening thread and release model resources."""
         if not self._listening:
             return
         self._stop_flag.set()
@@ -151,37 +157,26 @@ class WakeWordDetector:
         self._thread = None
         self._listening = False
 
-        if self._porcupine is not None:
-            with contextlib.suppress(Exception):
-                self._porcupine.delete()  # type: ignore[attr-defined]
-            self._porcupine = None
+        # openWakeWord's Model owns ONNX sessions; let GC reclaim them.
+        self._model = None
         with contextlib.suppress(Exception):
             self._mic.close()
         logger.info("Wake word detector stopped.")
 
     # ── Async API ────────────────────────────────────────────────────────
     async def listen_loop(self) -> None:
-        """Await each wake-word trigger forever.
-
-        Convenience wrapper around :meth:`trigger_events` – callers don't
-        need to manage the generator themselves.
-        """
+        """Await each wake-word trigger forever (convenience wrapper)."""
         async for _ in self.trigger_events():
             pass
 
     async def wait_for_trigger(self) -> None:
         """Pause until the next wake-word detection (async-friendly)."""
         async for ev in self.trigger_events():
-            # Drain the generator to exactly one yield then return.
             _ = ev
             return
 
     async def trigger_events(self) -> AsyncIterator[None]:
-        """Async generator yielding ``None`` once per wake-word hit.
-
-        Internally polls the threading.Event on the asyncio loop so the
-        loop stays responsive while the audio thread blocks on the mic.
-        """
+        """Async generator yielding ``None`` once per wake-word hit."""
         if self._loop is None:
             self._loop = asyncio.get_event_loop()
         while self._listening:
@@ -197,66 +192,118 @@ class WakeWordDetector:
 
     @property
     def keyword(self) -> str:
-        """Return the canonical wake word token (lowercase, underscores for spaces)."""
+        """Return the active wake-word identifier (model name or .onnx path)."""
         return self._keyword
 
-    # ── Internal: Porcupine construction + worker thread ──────────────────
-    def _build_porcupine(self) -> None:
-        """Import and construct the Porcupine engine (lazy so module import never fails)."""
-        if self._porcupine is not None:
+    # ── Internal: openWakeWord construction + worker thread ───────────────
+    def _build_model(self) -> None:
+        """Import and construct the openWakeWord Model (lazy import)."""
+        if self._model is not None:
             return
         try:
-            import pvporcupine
+            from openwakeword import Model
         except ImportError as exc:
             raise WakeWordError(
-                "pvporcupine is not installed. Run `pip install pvporcupine` "
-                "(it is already listed in pyproject.toml dependencies)."
+                "openwakeword is not installed. Run `pip install openwakeword onnxruntime`."
             ) from exc
 
         try:
-            self._porcupine = pvporcupine.Porcupine(
-                access_key=self._access_key,
-                keywords=[self._porcupine_keyword],
-                sensitivities=[self._sensitivity],
-            )
-            # Use the engine's real frame length if it differs from our default.
-            real_fl = getattr(self._porcupine, "frame_length", None)
-            if isinstance(real_fl, int) and real_fl > 0:
-                self._frame_length = real_fl
+            if self._is_builtin:
+                # Loading all built-ins lets the score dict have a stable shape
+                # and adds no extra inference cost (openWakeWord handles this).
+                self._model = Model(inference_framework="onnx")
+                # Canonical mapping: settings name -> internal model key.
+                # openWakeWord split "timer" into multiple sub-models; we just
+                # use the user's selected name verbatim if it exists.
+                self._prediction_key = self._resolve_builtin_key(self._model)
+            else:
+                self._model = Model(
+                    wakeword_model=[self._model_arg],
+                    inference_framework="onnx",
+                )
+                # For custom models, the dict key = the file basename (sans ext).
+                self._prediction_key = self._resolve_custom_key(self._model_arg)
         except Exception as exc:
-            raise WakeWordError(f"Could not initialise Porcupine: {exc}") from exc
+            raise WakeWordError(f"Could not initialise openWakeWord: {exc}") from exc
+
+    def _resolve_builtin_key(self, model: object) -> str:
+        """Match the configured keyword to a model key in ``model.models``."""
+        models = getattr(model, "models", None)
+        if not models:
+            raise WakeWordError("openWakeWord Model has no models loaded.")
+        # Direct match.
+        if self._keyword in models:
+            return self._keyword
+        # openWakeWord sometimes renames multi-subvoice models (e.g. "timer"
+        # split into "1_minute_timer", etc.) → pick the longest-prefix match.
+        candidates = [
+            k for k in models
+            if k.startswith(self._keyword) or self._keyword.startswith(k)
+        ]
+        if not candidates:
+            raise WakeWordError(
+                f"Built-in keyword '{self._keyword}' not found among loaded "
+                f"models: {sorted(models)}"
+            )
+        # Prefer the shortest candidate (most general).
+        return min(candidates, key=len)
+
+    @staticmethod
+    def _resolve_custom_key(path: str) -> str:
+        """openWakeWord keys custom models by file basename without extension."""
+        import os
+
+        base = os.path.basename(path)
+        stem, _ = os.path.splitext(base)
+        return stem
 
     def _run(self) -> None:
-        """Worker thread: read mic frames, feed Porcupine, set the trigger event."""
+        """Worker thread: read mic frames, score them, set trigger on hit."""
+        import time
+
         iter_frames = self._mic.iter_frames()
+        last_trigger_at = 0.0
         try:
             while not self._stop_flag.is_set():
                 try:
                     pcm = next(iter_frames)
                 except StopIteration:
                     break
-                except Exception as exc:  # noqa: BLE001 - mic/stream errors are non-fatal
+                except Exception as exc:  # noqa: BLE001 - mic stream errors are non-fatal
                     logger.warning("Microphone read error in wake-word loop: {}", exc)
                     break
                 if not pcm:
                     continue
-                # Porcupine expects exactly ``self._frame_length`` samples per call.
-                needed = self._frame_length * 2  # int16 -> 2 bytes
-                if len(pcm) != needed:
-                    if len(pcm) < needed:
-                        continue
-                    pcm = pcm[:needed]
-                try:
-                    keyword_index = self._porcupine.process(pcm)  # type: ignore[union-attr]
-                except Exception as exc:  # noqa: BLE001 - per-frame Porcupine errors shouldn't kill the thread
-                    logger.warning("Porcupine.process error: {}", exc)
+                # openWakeWord needs exactly 1280 int16 samples per call.
+                if len(pcm) < _FRAME_BYTES:
                     continue
-                if keyword_index >= 0:
-                    logger.info(
-                        "Wake word detected: '{}' (Porcupine index={})",
-                        self._keyword,
-                        keyword_index,
-                    )
-                    self._trigger_event.set()
+                frame = pcm[:_FRAME_BYTES]
+
+                try:
+                    import numpy as np
+
+                    x = np.frombuffer(frame, dtype=np.int16)
+                    scores = self._model.predict(x)  # type: ignore[union-attr]
+                except Exception as exc:  # noqa: BLE001 - per-frame errors shouldn't kill the thread
+                    logger.warning("openWakeWord predict error: {}", exc)
+                    continue
+
+                score = scores.get(self._prediction_key, 0.0) if isinstance(scores, dict) else 0.0
+                try:
+                    score = float(score)
+                except (TypeError, ValueError):
+                    score = 0.0
+
+                if score >= self._threshold:
+                    now = time.perf_counter()
+                    if (now - last_trigger_at) >= self._debounce_seconds:
+                        logger.info(
+                            "Wake word detected: '{}' (score={:.3f}, threshold={:.3f})",
+                            self._keyword,
+                            score,
+                            self._threshold,
+                        )
+                        last_trigger_at = now
+                        self._trigger_event.set()
         finally:
             self._listening = False

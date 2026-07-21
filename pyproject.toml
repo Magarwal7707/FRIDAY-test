@@ -37,11 +37,19 @@ dependencies = [
     "numpy>=1.26",
     # VAD end-of-speech detection (with graceful energy fallback if unavailable)
     "webrtcvad>=2.0",
-    # Hosted NVIDIA Riva TTS (Chatterbox-Multilingual) + ASR via gRPC
+    # Hosted NVIDIA Riva TTS (Magpie-Multilingual) + ASR via gRPC — LEGACY
     "nvidia-riva-client>=2.16",
 
-    # ── Wake word ─────────────────────────────────────────────────────────
-    "pvporcupine>=3.0",           # Picovoice Porcupine wake-word engine
+    # ── Local STT (faster-whisper — auto-language detect, free) ──────────
+    "faster-whisper>=1.0",
+
+    # ── Local TTS (Kokoro v1.0 ONNX — multilingual, free, fast) ──────────
+    "kokoro-onnx>=0.4",
+    "phonemizer-fork>=3.0",   # Kokoro's phonemizer backend (optional but recommended)
+
+    # ── Wake word (offline, no API key required) ──────────────────────────
+    "openwakeword>=0.6",
+    "onnxruntime>=1.16",
 
     # ── LLM / AI ─────────────────────────────────────────────────────────
     "openai>=1.30",               # Compatible with NVIDIA NIM endpoints

@@ -98,27 +98,46 @@ class Assistant:
         orchestrator = self._container.orchestrator
         return await orchestrator.run(text, history=history or [])
 
-    async def handle_voice_input(self, text: str, history: list[dict[str, str]] | None = None) -> str:
-        """
-        Fast-path for voice input: skip intent detection and go straight to chat.
+    async def handle_voice_input(
+        self,
+        text: str,
+        history: list[dict[str, str]] | None = None,
+        detected_language: str | None = None,
+        match_user_language: bool = False,
+    ) -> str:
+        """Fast-path for voice input: skip intent detection and go straight to chat.
 
         Voice interactions are conversational, latency-sensitive, and the
         assistant's only registered skill today is ``chat``; running intent
         detection (an extra LLM round-trip) just adds seconds to every reply.
-        This path uses the FRIDAY voice persona and short max_tokens for snappy,
-        spoken-style responses.
+        This path uses the FRIDAY voice persona, optional user-configured
+        persona override, and the user's just-detected spoken language.
 
         Args:
             text: The user's transcribed utterance.
             history: Optional prior turns.
+            detected_language: ISO 639-1 code from Whisper auto-detect,
+                forwarded into the persona prompt so Friday replies in the
+                same language.
+            match_user_language: When True, instruct the persona to reply
+                in ``detected_language``.
 
         Returns:
             The assistant's text reply.
         """
         from llm.prompts import PromptLibrary
 
+        settings = self._container.settings
+        persona_desc = settings.persona_description or None
+
         llm = self._container.llm
-        messages = PromptLibrary.build_voice_prompt(history or [], text)
+        messages = PromptLibrary.build_voice_prompt(
+            history=history or [],
+            user_message=text,
+            persona_description=persona_desc,
+            detected_language=detected_language,
+            match_user_language=match_user_language,
+        )
         response = await llm.complete(
             messages=messages,
             temperature=0.7,

@@ -34,8 +34,6 @@ if TYPE_CHECKING:
     from skills.manager import SkillManager
     from speech.microphone import Microphone
     from speech.recorder import Recorder
-    from speech.speech_to_text import SpeechToText
-    from speech.text_to_speech import TextToSpeech
     from wakeword.detector import WakeWordDetector
 
 
@@ -279,54 +277,50 @@ class ServiceContainer:
     # ── Phase 1: Voice pipeline (NVIDIA Riva STT + TTS) ─────────────────────────────
 
     @property
-    def stt(self) -> SpeechToText:
-        """Get the configured SpeechToText instance.
+    def stt(self) -> Any:
+        """Get the configured STT engine, lazily constructed and cached.
 
-        Currently only ``stt_engine='riva'`` is supported (NVIDIA Riva
-        hosted ASR).  The container caches the instance so successive
-        property accesses reuse it.
+        Supports:
+            - ``stt_engine='whisper'`` (default since v0.2) — local,
+              faster-whisper with automatic language detection.
+            - ``stt_engine='riva'``    — legacy NVIDIA Riva hosted ASR.
         """
         if "stt" not in self._registry:
-            from speech.speech_to_text import SpeechToText
-
             engine = self._settings.stt_engine
-            if engine != "riva":
+            if engine == "whisper":
+                from speech.stt_whisper import WhisperSTT
+                self._registry["stt"] = WhisperSTT(self._settings)
+            elif engine == "riva":
+                from speech.speech_to_text import SpeechToText
+                self._registry["stt"] = SpeechToText(self._settings)
+            else:
                 raise NotImplementedError(
                     f"STT engine '{engine}' not implemented. "
-                    "Configure stt_engine='riva' in settings."
+                    "Use stt_engine='whisper' (local, free) or 'riva'."
                 )
-            self._registry["stt"] = SpeechToText(self._settings)
         return self._registry["stt"]
 
     @property
-    def tts(self) -> TextToSpeech:
-        """Get the configured TextToSpeech instance.
+    def tts(self) -> Any:
+        """Get the configured TTS engine, lazily constructed and cached.
 
-        NVIDIA Riva hosts the **Chatterbox-Multilingual** model; we accept
-        both ``tts_engine='riva'`` and ``tts_engine='chatterbox'`` and route
-        them through the same Riva-backed implementation.  Other engine
-        names raise ``NotImplementedError`` with a helpful message.
+        Supports:
+            - ``tts_engine='kokoro'`` (default since v0.2) — local Kokoro
+              v1.0 ONNX, multilingual, free, fast.
+            - ``tts_engine='riva'``   — legacy NVIDIA Riva hosted TTS.
         """
         if "tts" not in self._registry:
-            from speech.text_to_speech import TextToSpeech
-
             engine = self._settings.tts_engine
-            if engine in {"riva", "chatterbox"}:
+            if engine == "kokoro":
+                from speech.tts_kokoro import KokoroTTS
+                self._registry["tts"] = KokoroTTS(self._settings)
+            elif engine == "riva":
+                from speech.text_to_speech import TextToSpeech
                 self._registry["tts"] = TextToSpeech(self._settings)
-            elif engine == "pyttsx3":
-                raise NotImplementedError(
-                    "Local pyttsx3 TTS is not wired in this build. "
-                    "Use tts_engine='riva' (hosted NVIDIA Riva, runs Chatterbox-Multilingual)."
-                )
-            elif engine == "nvidia_nim":
-                raise NotImplementedError(
-                    "NVIDIA NIM does not expose a TTS endpoint in the free catalog. "
-                    "Use tts_engine='riva' instead."
-                )
             else:
                 raise NotImplementedError(
                     f"TTS engine '{engine}' not implemented. "
-                    "Configure tts_engine='riva' or 'chatterbox' in settings."
+                    "Use tts_engine='kokoro' (local, free) or 'riva'."
                 )
         return self._registry["tts"]
 
