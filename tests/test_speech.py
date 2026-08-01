@@ -10,32 +10,23 @@ Phase: 0 (Scaffold)
 
 
 class TestMicrophone:
-    """Microphone tests."""
-
+    """Microphone tests (obsolete scaffold)."""
     pass
-
 
 class TestRecorder:
     """Recorder tests."""
-
     pass
 
-
-class TestSpeechToText:
-    """SpeechToText tests."""
-
+class TestTranscriber:
+    """Transcriber tests."""
     pass
 
-
-class TestTextToSpeech:
-    """TextToSpeech tests."""
-
+class TestSpeaker:
+    """Speaker tests."""
     pass
 
-
-class TestAudioPlayer:
-    """AudioPlayer tests."""
-
+class TestPlayer:
+    """Player tests."""
     pass
 
 
