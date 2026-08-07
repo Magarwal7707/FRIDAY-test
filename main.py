@@ -214,9 +214,32 @@ async def run(args: argparse.Namespace) -> None:
         if args.voice:
             await run_voice_loop(assistant, container)
         else:
-            # Non-voice mode: keep the loop alive so subscribers & events can fire.
-            while True:
-                await asyncio.sleep(3600)
+            # Non-voice mode: interactive text REPL so `python run.py` is usable
+            async def interactive_repl() -> None:
+                print("Entering interactive text mode. Type 'exit' or Ctrl+C to quit.")
+                history: list[dict[str, str]] = []
+                try:
+                    while True:
+                        try:
+                            text = await asyncio.to_thread(input, "> ")
+                        except (EOFError, KeyboardInterrupt):
+                            break
+                        if not text or not text.strip():
+                            continue
+                        if text.strip().lower() in ("exit", "quit"):
+                            break
+                        try:
+                            reply = await assistant.handle_text_input(text, history=history)
+                        except NotImplementedError:
+                            print("Text handling is not available.")
+                            continue
+                        print(reply)
+                        history.append({"role": "user", "content": text})
+                        history.append({"role": "assistant", "content": reply})
+                finally:
+                    print("Exiting interactive mode...")
+
+            await interactive_repl()
     except KeyboardInterrupt:
         pass
     except asyncio.CancelledError:
